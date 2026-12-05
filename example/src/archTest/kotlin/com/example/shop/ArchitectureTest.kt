@@ -3,14 +3,18 @@ package com.example.shop
 import com.lemonappdev.konsist.api.Konsist
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.File
 
 /**
  * Architecture rules as tests. Each failure message names the fix, so an agent can act on it directly.
  * Add a test here whenever a reviewer corrects the same structural mistake twice.
  */
 class ArchitectureTest {
+    private val moduleSources = File("src/main").absoluteFile.invariantSeparatorsPath + "/"
+
     private val productionFiles = Konsist.scopeFromProduction().files
-        .filter { file -> file.path.replace('\\', '/').contains("/src/main/") && file.path.endsWith(".kt") }
+        .filter { file -> File(file.path).invariantSeparatorsPath.startsWith(moduleSources) }
+        .filter { file -> file.path.endsWith(".kt") }
 
     @Test
     fun `production code lives under the base package`() {
