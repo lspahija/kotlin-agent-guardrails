@@ -18,7 +18,7 @@ class CheckoutTest {
             .add(LineItem("apple", BigDecimal("0.50"), 4))
             .add(LineItem("pear", BigDecimal("1.25"), 2))
 
-        val receipt = checkout.checkout(cart)
+        val receipt = checkout.pay(cart)
 
         assertEquals(BigDecimal("4.50"), receipt.total)
         assertEquals(now, receipt.issuedAt)
@@ -26,7 +26,7 @@ class CheckoutTest {
 
     @Test
     fun `an empty cart cannot be checked out`() {
-        assertFailsWith<IllegalArgumentException> { checkout.checkout(Cart()) }
+        assertFailsWith<IllegalArgumentException> { checkout.pay(Cart()) }
     }
 
     @Test
