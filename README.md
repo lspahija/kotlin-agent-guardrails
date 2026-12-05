@@ -76,7 +76,21 @@ Then bootstrap the agent-facing files and run the checks:
 ./gradlew agentCheck
 ```
 
-Or run `./gradlew publishToMavenLocal` here and add `mavenLocal()` to your `pluginManagement` repositories.
+To use it in CI and for teammates before it is on the Portal, add it as a git submodule pinned to a release
+and point `includeBuild` at it. The CI workflow `agentGuardrailsInit` writes checks out submodules:
+
+```sh
+git submodule add https://github.com/lspahija/kotlin-agent-guardrails build-logic/agent-guardrails
+git -C build-logic/agent-guardrails checkout v0.1.0
+```
+
+```kotlin
+pluginManagement { includeBuild("build-logic/agent-guardrails") }
+```
+
+[agent-guardrails-smoke-test](https://github.com/lspahija/agent-guardrails-smoke-test) is a fresh repo set up
+exactly this way. Or run `./gradlew publishToMavenLocal` here and add `mavenLocal()` to your
+`pluginManagement` repositories.
 
 ## Agent setup
 

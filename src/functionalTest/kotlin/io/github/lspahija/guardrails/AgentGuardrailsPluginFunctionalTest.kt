@@ -88,6 +88,10 @@ class AgentGuardrailsPluginFunctionalTest {
         ).forEach { path -> assertTrue(File(projectDir, path).isFile, "agentGuardrailsInit did not create $path") }
         assertTrue(File(projectDir, ".githooks/pre-commit").canExecute(), "pre-commit hook is not executable")
         assertTrue(File(projectDir, "AGENTS.md").readText().contains("com.acme"), "AGENTS.md was not rendered")
+        assertTrue(
+            File(projectDir, ".github/workflows/agent-guardrails.yml").readText().contains("submodules: recursive"),
+            "the CI workflow must check out submodules, or repos consuming the plugin via a submodule fail",
+        )
 
         val result = run("agentCheck")
         listOf(":detekt", ":test", ":archTest", ":koverVerify", ":agentsMdCheck").forEach { task ->
