@@ -20,6 +20,7 @@ class AgentGuardrailsPluginFunctionalTest {
 
     @BeforeEach
     fun setUp() {
+        write("gradlew", "#!/bin/sh\necho 'placeholder: Konsist locates the project root by its Gradle wrapper'")
         write(
             "settings.gradle.kts",
             """

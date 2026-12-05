@@ -106,7 +106,7 @@ Project-level overrides go in `config/detekt/detekt.yml`, which is layered on to
 
 ## Requirements
 
-JDK 17+, Gradle 8.x, Kotlin JVM projects. Built on detekt 1.23.8, Konsist 0.17.3 and Kover 0.9.1.
+JDK 17+, Gradle 8.x with the Gradle wrapper committed (Konsist finds the project root by `gradlew`), Kotlin JVM projects. Built on detekt 1.23.8, Konsist 0.17.3 and Kover 0.9.1.
 
 ## Publishing
 
