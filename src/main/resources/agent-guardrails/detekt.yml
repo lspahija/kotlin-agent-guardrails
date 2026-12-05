@@ -1,0 +1,60 @@
+# agent-guardrails defaults, layered on top of detekt's default config.
+# A project can override any of this in config/detekt/detekt.yml.
+
+build:
+  maxIssues: 0
+
+config:
+  validation: true
+  warningsAsErrors: false
+
+guardrails:
+  active: true
+  CommentInFunctionBody:
+    active: true
+  WallClockAccess:
+    active: true
+  ThreadSleep:
+    active: true
+  ConsoleOutput:
+    active: true
+    excludes: ['**/test/**', '**/testFixtures/**', '**/archTest/**', '**/functionalTest/**', '**/integrationTest/**', '**/*.kts']
+  SuppressionWithoutReason:
+    active: true
+  VagueClassName:
+    active: true
+
+complexity:
+  LongMethod:
+    threshold: 40
+  LargeClass:
+    threshold: 400
+  CyclomaticComplexMethod:
+    threshold: 10
+  NestedBlockDepth:
+    threshold: 3
+  LongParameterList:
+    functionThreshold: 6
+    constructorThreshold: 8
+  ComplexCondition:
+    threshold: 3
+
+style:
+  ForbiddenComment:
+    active: true
+  MaxLineLength:
+    maxLineLength: 120
+  ReturnCount:
+    max: 3
+  UnusedPrivateMember:
+    active: true
+  UnusedImports:
+    active: true
+
+exceptions:
+  TooGenericExceptionCaught:
+    active: true
+  SwallowedException:
+    active: true
+  TooGenericExceptionThrown:
+    active: true

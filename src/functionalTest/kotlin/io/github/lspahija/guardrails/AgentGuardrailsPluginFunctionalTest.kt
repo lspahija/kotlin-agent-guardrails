@@ -1,0 +1,222 @@
+package io.github.lspahija.guardrails
+
+import org.gradle.testkit.runner.BuildResult
+import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+
+/**
+ * Proves the guardrails work end to end on a real Gradle build: the bootstrap produces a passing project,
+ * and each kind of check fails on the mistake it exists to catch, with a message that names the fix.
+ */
+class AgentGuardrailsPluginFunctionalTest {
+    @TempDir
+    lateinit var projectDir: File
+
+    @BeforeEach
+    fun setUp() {
+        write(
+            "settings.gradle.kts",
+            """
+            dependencyResolutionManagement { repositories { mavenCentral() } }
+            rootProject.name = "sample"
+            """,
+        )
+        write(
+            "build.gradle.kts",
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm")
+                id("io.github.lspahija.agent-guardrails")
+            }
+
+            group = "com.acme"
+
+            agentGuardrails {
+                minLineCoverage.set(50)
+            }
+
+            dependencies {
+                testImplementation(kotlin("test"))
+            }
+
+            tasks.test {
+                useJUnitPlatform()
+            }
+            """,
+        )
+    }
+
+    @Test
+    fun `init bootstraps a project that passes agentCheck`() {
+        writeGreeter()
+        write(
+            "src/test/kotlin/com/acme/domain/GreeterTest.kt",
+            """
+            package com.acme.domain
+
+            import kotlin.test.Test
+            import kotlin.test.assertEquals
+
+            class GreeterTest {
+                @Test
+                fun `greets by name`() {
+                    assertEquals("Hello, Ada", Greeter("Ada").greet())
+                }
+            }
+            """,
+        )
+
+        run("agentGuardrailsInit")
+        listOf(
+            "AGENTS.md",
+            "CLAUDE.md",
+            ".githooks/pre-commit",
+            ".githooks/pre-push",
+            ".github/workflows/agent-guardrails.yml",
+            "config/detekt/detekt.yml",
+            "src/archTest/kotlin/com/acme/ArchitectureTest.kt",
+        ).forEach { path -> assertTrue(File(projectDir, path).isFile, "agentGuardrailsInit did not create $path") }
+        assertTrue(File(projectDir, ".githooks/pre-commit").canExecute(), "pre-commit hook is not executable")
+        assertTrue(File(projectDir, "AGENTS.md").readText().contains("com.acme"), "AGENTS.md was not rendered")
+
+        val result = run("agentCheck")
+        listOf(":detekt", ":test", ":archTest", ":koverVerify", ":agentsMdCheck").forEach { task ->
+            assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
+        }
+    }
+
+    @Test
+    fun `init never overwrites existing files`() {
+        write("AGENTS.md", "# Our own rules")
+        run("agentGuardrailsInit")
+        assertEquals("# Our own rules", File(projectDir, "AGENTS.md").readText().trim())
+    }
+
+    @Test
+    fun `detekt rejects common agent mistakes and names each fix`() {
+        write(
+            "src/main/kotlin/com/acme/domain/ReportHelper.kt",
+            """
+            package com.acme.domain
+
+            import java.time.Instant
+
+            class ReportHelper {
+                @Suppress("MagicNumber")
+                fun build(): String {
+                    // quick fix until the scheduler is fixed
+                    Thread.sleep(100)
+                    println("building")
+                    return Instant.now().toString()
+                }
+            }
+            """,
+        )
+
+        val output = runAndFail("detekt").output
+        mapOf(
+            "CommentInFunctionBody" to "extract a well-named function",
+            "ThreadSleep" to "wait on the real condition",
+            "ConsoleOutput" to "use a logger",
+            "WallClockAccess" to "inject a java.time.Clock",
+            "SuppressionWithoutReason" to "Fix the finding instead",
+            "VagueClassName" to "name it after what it does",
+        ).forEach { (rule, fix) ->
+            assertTrue(output.contains(rule), "detekt output does not mention $rule:\n${output.takeLast(OUTPUT_TAIL)}")
+            assertTrue(output.contains(fix), "detekt output does not name the fix for $rule:\n${output.takeLast(OUTPUT_TAIL)}")
+        }
+    }
+
+    @Test
+    fun `a suppression with a reason and future expiry is accepted`() {
+        write(
+            "src/main/kotlin/com/acme/domain/Protocol.kt",
+            """
+            package com.acme.domain
+
+            // guardrail: frame size is fixed by the vendor protocol spec (expires 2099-01-01)
+            @Suppress("MagicNumber")
+            fun frameBytes(frames: Int): Int = frames * 512
+            """,
+        )
+        run("detekt")
+    }
+
+    @Test
+    fun `architecture test rejects domain code that imports an adapter`() {
+        writeGreeter()
+        write(
+            "src/main/kotlin/com/acme/adapters/GreetingStore.kt",
+            """
+            package com.acme.adapters
+
+            class GreetingStore {
+                fun save(greeting: String): String = greeting
+            }
+            """,
+        )
+        write(
+            "src/main/kotlin/com/acme/domain/Welcome.kt",
+            """
+            package com.acme.domain
+
+            import com.acme.adapters.GreetingStore
+
+            class Welcome(private val store: GreetingStore) {
+                fun welcome(name: String): String = store.save(Greeter(name).greet())
+            }
+            """,
+        )
+        run("agentGuardrailsInit")
+
+        val output = runAndFail("archTest").output
+        assertTrue(
+            output.contains("Domain code must stay framework-free") && output.contains("imports com.acme.adapters"),
+            "archTest output does not explain the violation:\n${output.takeLast(OUTPUT_TAIL)}",
+        )
+    }
+
+    @Test
+    fun `agentsMdCheck rejects a missing or bloated AGENTS file`() {
+        assertTrue(runAndFail("agentsMdCheck").output.contains("AGENTS.md is missing"))
+
+        write("AGENTS.md", (1..200).joinToString("\n") { "line $it" })
+        assertTrue(runAndFail("agentsMdCheck").output.contains("AGENTS.md has 200 lines (max 150)"))
+    }
+
+    private fun writeGreeter() = write(
+        "src/main/kotlin/com/acme/domain/Greeter.kt",
+        """
+        package com.acme.domain
+
+        class Greeter(private val name: String) {
+            fun greet(): String = "Hello, " + name
+        }
+        """,
+    )
+
+    private fun write(path: String, content: String) {
+        val file = File(projectDir, path)
+        file.parentFile.mkdirs()
+        file.writeText(content.trimIndent() + "\n")
+    }
+
+    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
+        .withProjectDir(projectDir)
+        .withPluginClasspath()
+        .withArguments(*arguments, "--stacktrace")
+
+    private fun run(vararg arguments: String): BuildResult = runner(*arguments).build()
+
+    private fun runAndFail(vararg arguments: String): BuildResult = runner(*arguments).buildAndFail()
+
+    private companion object {
+        const val OUTPUT_TAIL = 6000
+    }
+}

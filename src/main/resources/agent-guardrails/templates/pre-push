@@ -1,0 +1,6 @@
+#!/bin/sh
+# Every guardrail before code leaves the machine.
+if ! ./gradlew --quiet agentCheck; then
+  echo "agent-guardrails: agentCheck failed. Each failure names its fix; fix the root cause, then push again." >&2
+  exit 1
+fi

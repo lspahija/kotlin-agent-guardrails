@@ -1,0 +1,15 @@
+guardrails:
+  active: true
+  CommentInFunctionBody:
+    active: true
+  WallClockAccess:
+    active: true
+  ThreadSleep:
+    active: true
+  ConsoleOutput:
+    active: true
+    excludes: ['**/test/**', '**/testFixtures/**', '**/archTest/**', '**/functionalTest/**', '**/integrationTest/**', '**/*.kts']
+  SuppressionWithoutReason:
+    active: true
+  VagueClassName:
+    active: true
