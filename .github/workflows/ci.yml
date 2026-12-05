@@ -17,9 +17,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build plugin, rule tests and functional tests
+        shell: bash
         run: ./gradlew build --stacktrace 2>&1 | tee build.log
 
       - name: Dogfood the example project
+        shell: bash
         run: ./gradlew -p example agentCheck --stacktrace 2>&1 | tee example.log
 
       - name: Surface failures as annotations

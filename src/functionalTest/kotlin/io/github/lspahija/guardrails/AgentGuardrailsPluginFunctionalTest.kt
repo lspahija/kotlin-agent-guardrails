@@ -128,8 +128,8 @@ class AgentGuardrailsPluginFunctionalTest {
             "SuppressionWithoutReason" to "Fix the finding instead",
             "VagueClassName" to "name it after what it does",
         ).forEach { (rule, fix) ->
-            assertTrue(output.contains(rule), "detekt output does not mention $rule:\n${output.takeLast(OUTPUT_TAIL)}")
-            assertTrue(output.contains(fix), "detekt output does not name the fix for $rule:\n${output.takeLast(OUTPUT_TAIL)}")
+            assertTrue(output.contains(rule), "detekt output does not mention $rule:\n${output.relevantTail(OUTPUT_TAIL)}")
+            assertTrue(output.contains(fix), "detekt output does not name the fix for $rule:\n${output.relevantTail(OUTPUT_TAIL)}")
         }
     }
 
@@ -178,7 +178,7 @@ class AgentGuardrailsPluginFunctionalTest {
         val output = runAndFail("archTest").output
         assertTrue(
             output.contains("Domain code must stay framework-free") && output.contains("imports com.acme.adapters"),
-            "archTest output does not explain the violation:\n${output.takeLast(OUTPUT_TAIL)}",
+            "archTest output does not explain the violation:\n${output.relevantTail(OUTPUT_TAIL)}",
         )
     }
 
@@ -189,6 +189,11 @@ class AgentGuardrailsPluginFunctionalTest {
         write("AGENTS.md", (1..200).joinToString("\n") { "line $it" })
         assertTrue(runAndFail("agentsMdCheck").output.contains("AGENTS.md has 200 lines (max 150)"))
     }
+
+    private fun String.relevantTail(maxChars: Int): String = lineSequence()
+        .filterNot { line -> line.trimStart().startsWith("at ") || line.trimStart().startsWith("...") }
+        .joinToString("\n")
+        .let { filtered -> if (filtered.length > maxChars) filtered.substring(filtered.length - maxChars) else filtered }
 
     private fun writeGreeter() = write(
         "src/main/kotlin/com/acme/domain/Greeter.kt",

@@ -24,6 +24,10 @@ guardrails:
   VagueClassName:
     active: true
 
+naming:
+  FunctionNaming:
+    excludes: ['**/test/**', '**/testFixtures/**', '**/archTest/**', '**/functionalTest/**', '**/integrationTest/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**']
+
 complexity:
   LongMethod:
     threshold: 40
@@ -42,6 +46,8 @@ complexity:
 style:
   ForbiddenComment:
     active: true
+  MagicNumber:
+    excludes: ['**/test/**', '**/testFixtures/**', '**/archTest/**', '**/functionalTest/**', '**/integrationTest/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**']
   MaxLineLength:
     maxLineLength: 120
   ReturnCount:
