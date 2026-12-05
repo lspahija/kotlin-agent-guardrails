@@ -16,6 +16,7 @@ Instructions for coding agents (Codex, Claude Code, Cursor, ...) working on the 
 - `src/functionalTest` proves each guardrail end to end on a real Gradle build.
 - `example/` is a consumer repo: `agentGuardrailsInit` output plus one repo-specific rule of each kind.
 - `init-scripts/` holds the enterprise mirror init script, which CI exercises.
+- `BOOTSTRAP.md` is the playbook agents follow to set up a consumer repo. Update it when setup steps change.
 
 ## Adding a rule
 

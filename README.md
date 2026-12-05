@@ -9,6 +9,22 @@ When you correct an agent, don't add another line to AGENTS.md. Make the mistake
 error message names the fix. This plugin seeds the checks that hold in almost every Kotlin repo, so a new repo
 starts constrained on day one.
 
+## Set up a repo with your agent
+
+Open the Kotlin repo you want to set up (new or existing) in Codex, Claude Code or Cursor, allow network access,
+and give the agent this prompt:
+
+```text
+Set up this repo with kotlin-agent-guardrails. Fetch and follow the playbook at
+https://raw.githubusercontent.com/lspahija/kotlin-agent-guardrails/main/BOOTSTRAP.md
+from top to bottom, then report what you did.
+```
+
+[BOOTSTRAP.md](BOOTSTRAP.md) tells the agent everything: the philosophy, how to add the plugin (from the Gradle
+Plugin Portal, or as a git submodule until it is published), how to merge with an existing AGENTS.md, hooks and
+CI, how to get an existing codebase to green without weakening any check (baseline, coverage floor,
+grandfathered architecture violations), how to add repo-specific rules, and how to install pstack.
+
 ## What you get
 
 | Guardrail | What it does |

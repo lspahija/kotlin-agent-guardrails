@@ -41,15 +41,14 @@ class AgentGuardrailsPlugin : Plugin<Project> {
                 agentsMd.set(project.layout.projectDirectory.file("AGENTS.md"))
                 maxLines.set(extension.maxAgentsMdLines)
             }
-        }
-
-        project.tasks.register("agentGuardrailsInit", AgentGuardrailsInit::class.java) {
-            group = GROUP
-            description = "Writes AGENTS.md, CLAUDE.md, git hooks, a CI workflow and a starter architecture test."
-            targetDir.set(project.layout.projectDirectory)
-            basePackage.set(extension.basePackage)
-            minLineCoverage.set(extension.minLineCoverage)
-            maxAgentsMdLines.set(extension.maxAgentsMdLines)
+            project.tasks.register("agentGuardrailsInit", AgentGuardrailsInit::class.java) {
+                group = GROUP
+                description = "Writes AGENTS.md, CLAUDE.md, git hooks, a CI workflow and a starter architecture test."
+                targetDir.set(project.layout.projectDirectory)
+                basePackage.set(extension.basePackage)
+                minLineCoverage.set(extension.minLineCoverage)
+                maxAgentsMdLines.set(extension.maxAgentsMdLines)
+            }
         }
 
         val agentCheck = project.tasks.register("agentCheck") {
@@ -117,9 +116,11 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         project: Project,
         resources: TaskProvider<ExtractGuardrailsResources>,
     ): FileCollection {
-        val overrides = project.file("config/detekt/detekt.yml")
-        val files = project.files(resources.flatMap { it.detektConfig })
-        return if (overrides.isFile) files.plus(project.files(overrides)) else files
+        val overrides = listOf(project.rootProject.projectDir, project.projectDir)
+            .distinct()
+            .map { dir -> dir.resolve(DETEKT_OVERRIDES) }
+            .filter { it.isFile }
+        return project.files(resources.flatMap { it.detektConfig }).plus(project.files(overrides))
     }
 
     private fun configureArchitectureTests(project: Project) {
@@ -168,6 +169,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
     private companion object {
         const val GROUP = "agent guardrails"
         const val DETEKT_PLUGINS = "detektPlugins"
+        const val DETEKT_OVERRIDES = "config/detekt/detekt.yml"
         const val ARCH_TEST = "archTest"
         const val DEFAULT_MIN_LINE_COVERAGE = 60
         const val DEFAULT_MAX_AGENTS_MD_LINES = 150

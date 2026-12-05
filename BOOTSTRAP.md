@@ -1,0 +1,211 @@
+# Bootstrapping a repo with kotlin-agent-guardrails
+
+You are a coding agent asked to set up a Kotlin repository with
+[kotlin-agent-guardrails](https://github.com/lspahija/kotlin-agent-guardrails). Follow this playbook from top to
+bottom. It works for a brand-new repo and for an existing one, and whether or not the plugin is on the Gradle
+Plugin Portal yet. You need shell access and network access (Gradle and git download things).
+
+## The philosophy you are implementing
+
+The goal is a repo where coding agents can work almost autonomously because deterministic checks, not prose,
+keep them on track. In order of trust:
+
+1. **Design.** Make the wrong thing impossible to write: module boundaries, banned APIs, narrow types.
+2. **Static checks.** Lint rules, types and tests that fail the build, each with a message that names the fix.
+3. **Verification.** Running the app and checking behavior; formal methods for the few protocols that need them.
+4. **Prose.** AGENTS.md, for commands and judgment calls only. It is the least trusted layer and stays short.
+
+Rules you must follow throughout:
+
+- Every time a human corrects the same mistake twice, turn the correction into a check. Do not add prose.
+- A check is only real once you have seen it fail on the actual mistake.
+- Never weaken, skip, suppress or delete a check to get green. Fix the code, or report to the human.
+- Existing anti-patterns get copied by the next agent. Freeze them (baseline) and list them for cleanup.
+
+## 1. Inspect the repo
+
+Find out, and note for your final report:
+
+- Build: Gradle with Kotlin DSL (`build.gradle.kts`) or Groovy (`build.gradle`)? Is the wrapper (`gradlew`)
+  committed? Single module or multi-module (`include(...)` in settings)?
+- Kotlin: JVM (`kotlin("jvm")` / `org.jetbrains.kotlin.jvm`)? Which Kotlin version? Which JDK (17+ needed)?
+- Existing tooling: detekt, ktlint, Kover, Spotless, ArchUnit or Konsist already applied? Their versions?
+- Existing agent files: `AGENTS.md`, `CLAUDE.md`, `.cursor/rules`, `GEMINI.md`?
+- Git hooks: `.githooks/`, Husky, Lefthook, the pre-commit framework, or a custom `core.hooksPath`?
+- CI: which system and workflow files run the build?
+- Repositories: does the build resolve through an internal mirror (Artifactory, Nexus)?
+- Package root: the common prefix of the packages under `src/main/kotlin` (e.g. `com.acme.billing`).
+
+**Stop and report to the human** if the project is Maven, Android, or Kotlin Multiplatform without a JVM-only
+module: the plugin supports Gradle Kotlin JVM projects only. If there is no Gradle wrapper, add one
+(`gradle wrapper`) before continuing; Konsist and CI depend on it.
+
+## 2. Add the plugin
+
+First check whether the plugin is published:
+
+```sh
+curl -fsS https://plugins.gradle.org/m2/io/github/lspahija/agent-guardrails/io.github.lspahija.agent-guardrails.gradle.plugin/maven-metadata.xml
+```
+
+### 2a. Published (the command printed XML)
+
+Use the newest `<release>` version from that XML. In each Kotlin module's `build.gradle.kts`:
+
+```kotlin
+plugins {
+    kotlin("jvm") version "<kotlin version>"
+    id("io.github.lspahija.agent-guardrails") version "<release>"
+}
+```
+
+### 2b. Not published yet (the command failed)
+
+Consume it from source as a git submodule pinned to the newest release tag:
+
+```sh
+TAG=$(git ls-remote --tags --refs https://github.com/lspahija/kotlin-agent-guardrails 'v*' \
+  | sed 's#.*refs/tags/##' | sort -V | tail -n1)
+git submodule add https://github.com/lspahija/kotlin-agent-guardrails build-logic/agent-guardrails
+git -C build-logic/agent-guardrails checkout "$TAG"
+```
+
+In `settings.gradle.kts`, inside `pluginManagement { ... }` (create the block at the top if missing):
+
+```kotlin
+pluginManagement {
+    includeBuild("build-logic/agent-guardrails")
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+```
+
+Keep any repositories the repo already declares there. Then apply the plugin without a version:
+
+```kotlin
+plugins {
+    kotlin("jvm") version "<kotlin version>"
+    id("io.github.lspahija.agent-guardrails")
+}
+```
+
+Every CI checkout must now fetch submodules. For GitHub Actions add `with: submodules: recursive` to each
+`actions/checkout` step; other CI systems have an equivalent setting (`git submodule update --init`).
+
+### Either way
+
+- **Groovy DSL:** `id 'io.github.lspahija.agent-guardrails' version '<release>'`, and
+  `includeBuild 'build-logic/agent-guardrails'` in `settings.gradle`.
+- **Base package:** if `group` is not the package root you found in step 1, set it:
+  `agentGuardrails { basePackage.set("com.acme.billing") }`.
+- **Multi-module:** apply the plugin to the root project (it owns `agentsMdCheck` and `agentGuardrailsInit`)
+  and to every Kotlin module. If the repo has a convention plugin in `build-logic`/`buildSrc`, apply it there.
+- **Existing detekt or Kover:** the plugin applies detekt 1.23.x and Kover 0.9.x itself. Remove the repo's own
+  `id("io.gitlab.arturbosch.detekt")` and `id("org.jetbrains.kotlinx.kover")` lines and their versions.
+  Move custom detekt settings into `config/detekt/detekt.yml` (it is layered over the plugin defaults) and move
+  any custom detekt rule modules to `detektPlugins(...)`. If the repo is on detekt 2.x, stop and report.
+- **Existing ktlint/Spotless:** the plugin formats with ktlint through detekt. Keep only one formatter; if you
+  keep the repo's, tell the human the two may disagree.
+- **Internal mirrors:** the plugin declares no repositories. In 2b the plugin build itself also needs the mirror:
+  use [`init-scripts/enterprise-mirror.init.gradle.kts`](init-scripts/enterprise-mirror.init.gradle.kts).
+
+## 3. Generate the agent files
+
+```sh
+./gradlew agentGuardrailsInit
+```
+
+It never overwrites existing files. It writes `AGENTS.md`, `CLAUDE.md`, `.githooks/pre-commit` and `pre-push`,
+`.github/workflows/agent-guardrails.yml`, `config/detekt/detekt.yml`, and a starter Konsist
+`src/archTest/kotlin/<base package>/ArchitectureTest.kt`, all at the repo root. It also runs
+`git config core.hooksPath .githooks`. In a multi-module build, move `ArchitectureTest.kt` into each Kotlin
+module's `src/archTest/kotlin/...` (adjust the base package per module). The root `config/detekt/detekt.yml`
+applies to every module; a module can layer its own `config/detekt/detekt.yml` on top.
+
+For an existing repo, merge instead of duplicating:
+
+- **AGENTS.md existed:** it was kept. Add the plugin's Commands, "When you are corrected" and "Rules and what
+  enforces them" sections from the template (`build-logic/agent-guardrails/src/main/resources/agent-guardrails/
+  templates/AGENTS.md`, or the same path in the plugin repo) with `{{...}}` placeholders filled in. Delete
+  existing prose rules that a check now enforces. Keep the file under 150 lines.
+- **CLAUDE.md existed:** make sure it contains a line `@AGENTS.md`. Point other agent files (`.cursor/rules`,
+  `GEMINI.md`) at AGENTS.md rather than repeating it.
+- **A hook manager existed:** undo the hooks path (`git config --unset core.hooksPath`), delete `.githooks/`,
+  and add `./gradlew detekt` to its pre-commit stage and `./gradlew agentCheck` to its pre-push stage.
+- **CI existed:** if the repo already has a build workflow, add an `./gradlew agentCheck` step to it and delete
+  the generated workflow, or keep the generated one. Either way make sure checkout fetches submodules (2b).
+
+## 4. Get to green without weakening anything
+
+Run `./gradlew agentCheck` and work through the failures in this order.
+
+1. **Formatting.** Run `./gradlew agentFix`, then review the diff. On an existing repo this can touch many
+   files; commit it on its own as "Apply ktlint formatting" so reviewers can skim it.
+2. **Existing detekt findings.** Do not fix hundreds of findings or loosen thresholds. Freeze them:
+   `./gradlew detektBaseline` writes `config/detekt/baseline.xml`, and only new violations fail from then on.
+   Commit the baseline separately, and record its finding count for your report.
+3. **Architecture tests.** Read `ArchitectureTest`. Make it describe the architecture the repo actually
+   intends: adjust `FORBIDDEN_IN_DOMAIN` and the package names to the real layering. If existing code violates
+   an intended rule, add those exact paths to a `GRANDFATHERED` set in the test so new violations still fail,
+   and list them for the human. Never delete a test to get green.
+4. **Coverage.** Run `./gradlew koverLog` to see current line coverage. Set
+   `agentGuardrails { minLineCoverage.set(<current, rounded down>) }` so coverage can only go up.
+5. **Anything else.** Fix the code. If a default rule is genuinely wrong for this repo, change it in
+   `config/detekt/detekt.yml` with a YAML comment giving the reason, and list it in your report.
+
+## 5. Add repo-specific rules
+
+The plugin only carries rules that hold in any Kotlin repo. Now find this repo's own recurring mistakes:
+
+- Read `git log` for reverts and fix-up commits, PR review comments if you can reach them, existing
+  `@Suppress` annotations, TODO/FIXME workarounds, and conventions in README/CONTRIBUTING/AGENTS.md.
+- For each mistake that recurs, make it impossible at the highest level that works:
+
+| Kind of rule | Where it goes |
+| --- | --- |
+| Tune or switch off a default | `config/detekt/detekt.yml` |
+| Ban an API, with a reason | detekt `ForbiddenImport` in `config/detekt/detekt.yml` |
+| Custom code rule | a local detekt rule module, added with `detektPlugins(project(":repo-rules"))` |
+| Architecture rule | a Konsist test in `src/archTest` |
+| Anything else | any task wired into `check`, which `agentCheck` runs |
+
+Each failure message must say what is wrong and name the fix. Prove each new check: introduce the real mistake,
+run the check, see it fail with that message, then revert the mistake. Add a row per rule to the AGENTS.md
+table. The plugin's [`example/`](example) has one working rule of each kind to copy from.
+
+## 6. Install pstack
+
+[pstack](https://github.com/cursor/plugins/tree/main/pstack) is Lauren Tan's skill pack for this way of working.
+Its `correct` skill turns repeated mistakes into checks; `create-verification-skill` teaches agents to run and
+verify the app. It changes the user's agent configuration, so mention it in your report.
+
+- **Codex:** `codex plugin marketplace add michael-denyer/pstack-claude` then
+  `codex plugin add pstack@pstack-claude`.
+- **Claude Code:** in a Claude Code session, `/plugin marketplace add michael-denyer/pstack-claude` then
+  `/plugin install pstack@pstack-claude`. You cannot run slash commands from a shell; ask the human to.
+- **Cursor:** install pstack from Cursor's plugin marketplace.
+
+If pstack is available to you now, run `correct` on this repo to find recurring mistakes for step 5, and
+`create-verification-skill` if the repo is an app or service someone can run. Use
+`create-formal-verification-skill` only for a concurrency or state-machine protocol where a bug is expensive.
+
+## 7. Verify, commit and report
+
+- `./gradlew agentCheck` passes.
+- Prove the guardrails are live: add `Thread.sleep(1)` to a production function, run `./gradlew detekt`, confirm
+  it fails naming `ThreadSleep`, then revert.
+- CI runs `agentCheck` and checks out submodules if you used 2b.
+- Commit in reviewable steps: plugin wiring and agent files; formatting; baseline; repo-specific rules.
+
+Report to the human, briefly: how the plugin is consumed (Portal or submodule at which tag); files added or
+merged; every default you changed and why; baseline finding count; coverage floor; grandfathered architecture
+violations; repo-specific rules added; whether pstack was installed; and suggested follow-ups, starting with
+burning down the baseline.
+
+## Later: when the plugin is published
+
+If you used 2b, switch to the Portal: replace `includeBuild("build-logic/agent-guardrails")` with nothing, add
+`version "<release>"` to each `id("io.github.lspahija.agent-guardrails")`, then
+`git submodule deinit -f build-logic/agent-guardrails && git rm -f build-logic/agent-guardrails`.

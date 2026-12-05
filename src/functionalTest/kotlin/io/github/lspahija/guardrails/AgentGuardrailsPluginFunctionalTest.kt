@@ -100,6 +100,60 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
+    fun `in a multi-module build init writes the repo files once, at the root`() {
+        write(
+            "settings.gradle.kts",
+            """
+            dependencyResolutionManagement {
+                repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+                repositories { mavenCentral() }
+            }
+            rootProject.name = "sample"
+            include("app")
+            """,
+        )
+        write(
+            "build.gradle.kts",
+            """
+            plugins {
+                id("io.github.lspahija.agent-guardrails")
+            }
+            group = "com.acme"
+            """,
+        )
+        write(
+            "app/build.gradle.kts",
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm")
+                id("io.github.lspahija.agent-guardrails")
+            }
+            group = "com.acme"
+            """,
+        )
+
+        run("agentGuardrailsInit")
+
+        assertTrue(File(projectDir, "AGENTS.md").isFile, "root AGENTS.md was not created")
+        assertTrue(!File(projectDir, "app/AGENTS.md").exists(), "init must not write repo files into modules")
+
+        write("config/detekt/detekt.yml", "style:\n  MaxLineLength:\n    maxLineLength: 60")
+        write(
+            "app/src/main/kotlin/com/acme/Notice.kt",
+            """
+            package com.acme
+
+            const val NOTICE = "This line is longer than sixty characters on purpose."
+            """,
+        )
+        val output = runAndFail(":app:detekt").output
+        assertTrue(
+            output.contains("MaxLineLength"),
+            "a module must apply the root config/detekt/detekt.yml:\n${output.relevantTail(OUTPUT_TAIL)}",
+        )
+    }
+
+    @Test
     fun `init never overwrites existing files`() {
         write("AGENTS.md", "# Our own rules")
         run("agentGuardrailsInit")

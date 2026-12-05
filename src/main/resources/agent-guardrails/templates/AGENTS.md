@@ -8,6 +8,7 @@ Keep this file under {{maxAgentsMdLines}} lines; `agentsMdCheck` enforces it.
 - `./gradlew agentCheck` runs every guardrail. Run it before you report a task as done. It must pass.
 - `./gradlew agentFix` auto-fixes formatting findings. Run `agentCheck` again afterwards.
 - `./gradlew test` runs unit tests only. `./gradlew archTest` runs architecture tests only.
+- One-time setup per clone: `git config core.hooksPath .githooks` (detekt on commit, `agentCheck` on push).
 
 ## How to work here
 
@@ -23,7 +24,8 @@ Keep this file under {{maxAgentsMdLines}} lines; `agentsMdCheck` enforces it.
 If a human corrects the same kind of mistake twice, do not add another line of prose here. Make the mistake
 impossible, in this order: change the design so the wrong thing cannot be written, add a type, add a detekt rule
 or Konsist test whose message names the fix, add a test. Prove the new check fails on the real mistake, then add
-a row to the table below. Delete prose that a check now enforces.
+a row to the table below. Delete prose that a check now enforces. If pstack is installed, its `correct` skill
+does this for you.
 
 ## Rules and what enforces them
 
