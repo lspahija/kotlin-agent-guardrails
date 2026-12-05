@@ -89,24 +89,52 @@ Everything an agent needs is in the repo, so no agent-specific hooks are require
   enables them with `git config core.hooksPath .githooks`.
 - **CI** runs `agentCheck` on every push and pull request.
 
-## Make it yours
+## Repo-specific rules
 
-The defaults are deliberately small: rules that hold in almost any Kotlin repo. Your own rules come from your
-own agents' mistakes:
+The plugin carries only rules that hold in almost any Kotlin repo. Each repo adds its own on top, and
+`./gradlew agentCheck` runs them all. [`example/`](example) shows one of each, and CI proves every one
+of them fails on a real mistake (`scripts/verify-example-mutations.sh`).
 
-1. When you correct an agent for the same mistake twice, make it impossible: design, then types, then a detekt
-   rule or Konsist test whose message names the fix. Prove it fails on the real mistake.
-2. Add it to the rule table in your `AGENTS.md`.
-3. If the rule would hold in any of your repos, move it into this plugin so the next project starts with it.
+| Kind of rule | Where it goes | Example |
+| --- | --- | --- |
+| Tune or switch off a default | `config/detekt/detekt.yml`, layered over the plugin defaults | `MaxLineLength: 100` |
+| Ban an API with a reason | `config/detekt/detekt.yml`, detekt's `ForbiddenImport` | `java.util.Date`: use `Instant` from the injected `Clock` |
+| Custom code rule | A local detekt rule module, added with `detektPlugins(project(":repo-rules"))` | `MoneyAsDouble`: money is `BigDecimal` |
+| Architecture rule | A Konsist test in `src/archTest` | Every domain file has a unit test |
+| Anything else | Any task wired into `check`, which `agentCheck` depends on | ArchUnit, an API diff, a custom task |
 
-[pstack](https://github.com/cursor/plugins/tree/main/pstack)'s `correct` skill automates step 1, and works in
-Codex and Claude Code through [pstack-claude](https://github.com/michael-denyer/pstack-claude).
+Whatever the kind, the failure message must name the fix. Add each rule to the table in your `AGENTS.md`.
 
-Project-level overrides go in `config/detekt/detekt.yml`, which is layered on top of these defaults.
+Where repo rules come from: when you correct an agent for the same mistake twice, make it impossible
+(design, then types, then a rule or test) and prove the check fails on the real mistake.
+[pstack](https://github.com/cursor/plugins/tree/main/pstack)'s `correct` skill automates this, and works
+in Codex and Claude Code through [pstack-claude](https://github.com/michael-denyer/pstack-claude). When a
+repo rule would hold in any of your repos, move it into this plugin so the next project starts with it.
+
+## Enterprise mirrors
+
+The plugin declares no repositories. Everything it adds (detekt, ktlint, Konsist, Kover, JUnit) resolves
+through the repositories your build already uses, and its tests run with
+`RepositoriesMode.FAIL_ON_PROJECT_REPOS` to prove it.
+
+To send every build on a machine or CI agent through an internal mirror without editing each repo, use
+[`init-scripts/enterprise-mirror.init.gradle.kts`](init-scripts/enterprise-mirror.init.gradle.kts):
+
+```sh
+cp init-scripts/enterprise-mirror.init.gradle.kts ~/.gradle/init.d/
+export MAVEN_MIRROR_URL=https://artifactory.example.com/artifactory/maven-remote
+export GRADLE_PLUGIN_MIRROR_URL=https://artifactory.example.com/artifactory/gradle-plugins  # optional
+export MIRROR_USERNAME=... MIRROR_PASSWORD=...                                              # optional
+```
+
+It replaces the repositories in each build's settings with the mirror and makes settings repositories win
+over project ones. CI builds the example and the plugin itself through it. To also fetch Gradle from the
+mirror, point `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` at it.
 
 ## Requirements
 
-JDK 17+, Gradle 8.x with the Gradle wrapper committed (Konsist finds the project root by `gradlew`), Kotlin JVM projects. Built on detekt 1.23.8, Konsist 0.17.3 and Kover 0.9.1.
+JDK 17+, Gradle 8.x with the Gradle wrapper committed (Konsist finds the project root by `gradlew`),
+Kotlin JVM projects. Built on detekt 1.23.8, Konsist 0.17.3 and Kover 0.9.1.
 
 ## Publishing
 
@@ -116,8 +144,9 @@ Releases publish to the Gradle Plugin Portal when a `v*` tag is pushed. It needs
 ## Development
 
 ```sh
-./gradlew build                     # rules, plugin, unit and functional tests
-./gradlew -p example agentCheck     # dogfood on the example project
+./gradlew build                          # rules, plugin, unit and functional tests
+(cd example && ./gradlew agentCheck)     # every guardrail on the example repo
+scripts/verify-example-mutations.sh      # each guardrail fails on a real mistake in the example
 ```
 
 See [AGENTS.md](AGENTS.md) for how to add a rule.

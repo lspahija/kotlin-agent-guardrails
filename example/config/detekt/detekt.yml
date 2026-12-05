@@ -1,6 +1,18 @@
-# Project overrides, layered on top of the agent-guardrails defaults and detekt's defaults.
+# Repo-specific rules for the shop, layered on top of the agent-guardrails defaults.
 # Change a threshold here only with a reason a reviewer can judge; agents must not edit this file to get green.
 
-complexity:
-  LongMethod:
+style:
+  MaxLineLength:
+    maxLineLength: 100
+  ForbiddenImport:
+    active: true
+    imports:
+      - value: 'java.util.Date'
+        reason: 'Use java.time.Instant from the injected Clock.'
+      - value: 'java.util.Calendar'
+        reason: 'Use java.time types from the injected Clock.'
+
+shop:
+  active: true
+  MoneyAsDouble:
     active: true

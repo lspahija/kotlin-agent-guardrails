@@ -41,3 +41,7 @@ a row to the table below. Delete prose that a check now enforces.
 | Function and class size, complexity, nesting | detekt `complexity` rules |
 | Line coverage at least 80% | Kover `koverVerify` |
 | This file stays short | `agentsMdCheck` |
+| Repo: money is `BigDecimal`, never `Double` | detekt `shop:MoneyAsDouble` (`repo-rules/`) |
+| Repo: no `java.util.Date` or `Calendar` | detekt `ForbiddenImport` (`config/detekt/detekt.yml`) |
+| Repo: lines at most 100 characters | detekt `MaxLineLength` (`config/detekt/detekt.yml`) |
+| Repo: every domain file has a unit test | `archTest`: `DomainTestCoverageTest` |

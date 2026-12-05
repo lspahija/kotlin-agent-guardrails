@@ -11,8 +11,13 @@ agentGuardrails {
 
 dependencies {
     testImplementation(kotlin("test"))
+    "detektPlugins"(project(":repo-rules")) { isTransitive = false }
 }
 
 tasks.test {
     useJUnitPlatform()
+}
+
+tasks.named("check") {
+    dependsOn(":repo-rules:check")
 }

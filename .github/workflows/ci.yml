@@ -17,24 +17,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build plugin, rule tests and functional tests
-        shell: bash
-        run: ./gradlew build --stacktrace 2>&1 | tee build.log
+        run: ./gradlew build --stacktrace
 
-      - name: Dogfood the example project
-        shell: bash
-        run: ./gradlew -p example agentCheck --stacktrace 2>&1 | tee example.log
+      - name: Run every guardrail on the example repo
+        working-directory: example
+        run: ./gradlew agentCheck --stacktrace
 
-      - name: Surface failures as annotations
-        if: failure()
+      - name: Prove the example repo's guardrails catch real mistakes
+        run: scripts/verify-example-mutations.sh
+
+  enterprise-mirror:
+    runs-on: ubuntu-latest
+    env:
+      MAVEN_MIRROR_URL: https://repo1.maven.org/maven2
+      GRADLE_PLUGIN_MIRROR_URL: https://plugins.gradle.org/m2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+
+      - name: Build the example and the plugin through mirror-only repositories
+        working-directory: example
+        shell: bash
         run: |
-          for log in build.log example.log; do
-            [ -f "$log" ] || continue
-            grep -n -E "What went wrong|^e: |FAILED|AssertionFailedError|expected:|did not|does not|Could not|Unresolved|> .*[Ee]rror| - \[" -A4 "$log" \
-              | head -n 400 > "$log.excerpt" || true
-            split -b 3500 "$log.excerpt" "$log.part." || true
-            for part in "$log".part.*; do
-              [ -s "$part" ] || continue
-              body=$(sed -e 's/%/%25/g' -e 's/\r//g' "$part" | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g')
-              echo "::error title=$log $(basename "$part")::$body"
-            done
-          done
+          ./gradlew agentCheck --init-script ../init-scripts/enterprise-mirror.init.gradle.kts --refresh-dependencies \
+            2>&1 | tee mirror.log
+          grep -q "enterprise-mirror: guardrails-example resolves through $MAVEN_MIRROR_URL" mirror.log
+          grep -q "enterprise-mirror: kotlin-agent-guardrails resolves through $MAVEN_MIRROR_URL" mirror.log

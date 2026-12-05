@@ -6,8 +6,8 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * Architecture rules as tests. Each failure message names the fix, so an agent can act on it directly.
- * Add a test here whenever a reviewer corrects the same structural mistake twice.
+ * Architecture rules as tests. Each failure message names the fix, so an agent can act on it
+ * directly. Add a test here whenever a reviewer corrects the same structural mistake twice.
  */
 class ArchitectureTest {
     private val moduleSources = File("src/main").absoluteFile.invariantSeparatorsPath + "/"
@@ -30,11 +30,14 @@ class ArchitectureTest {
             .filter { file -> isUnder(file.packagee?.name, "$BASE_PACKAGE.domain") }
             .flatMap { file ->
                 file.imports
-                    .filter { import -> FORBIDDEN_IN_DOMAIN.any { prefix -> import.name.startsWith(prefix) } }
+                    .filter { import -> isForbiddenInDomain(import.name) }
                     .map { import -> "${file.path} imports ${import.name}" }
             }
         assertTrue(violations.isEmpty(), report(DOMAIN_FIX, violations))
     }
+
+    private fun isForbiddenInDomain(importName: String): Boolean =
+        FORBIDDEN_IN_DOMAIN.any { prefix -> importName.startsWith(prefix) }
 
     private fun isUnder(packageName: String?, root: String): Boolean =
         packageName == root || packageName.orEmpty().startsWith("$root.")
@@ -57,11 +60,11 @@ class ArchitectureTest {
             "org.jetbrains.exposed",
         )
 
-        const val STRAY_FIX = "Production code must live under $BASE_PACKAGE so ownership and layering stay " +
-            "obvious. Fix: move these files into a package under $BASE_PACKAGE:"
+        const val STRAY_FIX = "Production code must live under $BASE_PACKAGE so ownership " +
+            "and layering stay obvious. Fix: move these files into a package under $BASE_PACKAGE:"
 
-        const val DOMAIN_FIX = "Domain code must stay framework-free so it is easy to test and reason about. " +
-            "Fix: move this logic into $BASE_PACKAGE.adapters, or declare an interface in the domain that an " +
-            "adapter implements:"
+        const val DOMAIN_FIX = "Domain code must stay framework-free so it is easy to test " +
+            "and reason about. Fix: move this logic into $BASE_PACKAGE.adapters, or declare " +
+            "an interface in the domain that an adapter implements:"
     }
 }

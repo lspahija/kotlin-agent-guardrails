@@ -5,7 +5,8 @@ Instructions for coding agents (Codex, Claude Code, Cursor, ...) working on the 
 ## Commands
 
 - `./gradlew build` builds the plugin and runs rule unit tests and TestKit functional tests. Must pass.
-- `./gradlew -p example agentCheck` runs the plugin against the example project. Must pass.
+- `(cd example && ./gradlew agentCheck)` runs the plugin against the example repo. Must pass.
+- `scripts/verify-example-mutations.sh` proves each repo-level guardrail fails on a real mistake. Must pass.
 
 ## Layout
 
@@ -13,7 +14,8 @@ Instructions for coding agents (Codex, Claude Code, Cursor, ...) working on the 
 - `src/main/kotlin` holds the Gradle convention plugin and its tasks.
 - `src/main/resources/agent-guardrails/` holds the default detekt config and the files `agentGuardrailsInit` writes.
 - `src/functionalTest` proves each guardrail end to end on a real Gradle build.
-- `example/` is a consumer project kept in the state `agentGuardrailsInit` produces.
+- `example/` is a consumer repo: `agentGuardrailsInit` output plus one repo-specific rule of each kind.
+- `init-scripts/` holds the enterprise mirror init script, which CI exercises.
 
 ## Adding a rule
 
@@ -27,4 +29,5 @@ Instructions for coding agents (Codex, Claude Code, Cursor, ...) working on the 
 ## Rules for this repo
 
 - Default rules must hold in almost any Kotlin repo. Repo-specific rules belong in the consuming repo.
+- The plugin must never declare repositories; consumers control resolution (enterprise mirrors).
 - Never ship a check you have not seen fail on a real mistake.
