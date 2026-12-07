@@ -224,16 +224,7 @@ class AgentGuardrailsPluginFunctionalTest {
     @Test
     fun `architecture test rejects domain code that imports an adapter`() {
         writeGreeter()
-        write(
-            "src/main/kotlin/com/acme/adapters/GreetingStore.kt",
-            """
-            package com.acme.adapters
-
-            class GreetingStore {
-                fun save(greeting: String): String = greeting
-            }
-            """,
-        )
+        writeGreetingStore()
         write(
             "src/main/kotlin/com/acme/domain/Welcome.kt",
             """
@@ -252,6 +243,66 @@ class AgentGuardrailsPluginFunctionalTest {
         assertTrue(
             output.contains("Domain code must stay framework-free") && output.contains("imports com.acme.adapters"),
             "archTest output does not explain the violation:\n${output.relevantTail(OUTPUT_TAIL)}",
+        )
+    }
+
+    @Test
+    fun `archTest reruns when only a source import changes`() {
+        writeGreeter()
+        writeGreetingStore()
+        run("agentGuardrailsInit")
+        assertEquals(TaskOutcome.SUCCESS, run("archTest").task(":archTest")?.outcome)
+
+        write(
+            "src/main/kotlin/com/acme/domain/Greeter.kt",
+            """
+            package com.acme.domain
+            import com.acme.adapters.GreetingStore
+            class Greeter(private val name: String) {
+                fun greet(): String = "Hello, " + name
+            }
+            """,
+        )
+
+        val output = runAndFail("archTest").output
+        assertTrue(
+            output.contains("imports com.acme.adapters.GreetingStore"),
+            "the import replaced a blank line, so the class files are byte-identical; archTest must track sources:\n" +
+                output.relevantTail(OUTPUT_TAIL),
+        )
+    }
+
+    @Test
+    fun `archTest keeps Konsist's Kotlin compiler when the build aligns Kotlin versions`() {
+        File(projectDir, "build.gradle.kts").appendText(
+            """
+
+            configurations.all {
+                resolutionStrategy.eachDependency {
+                    if (requested.group == "org.jetbrains.kotlin") useVersion("$ALIGNED_KOTLIN")
+                }
+            }
+
+            tasks.register("konsistCompiler") {
+                val versions = configurations.named("archTestRuntimeClasspath").map { classpath ->
+                    classpath.incoming.resolutionResult.allComponents
+                        .mapNotNull { it.moduleVersion }
+                        .filter { it.name == "kotlin-compiler-embeddable" }
+                        .map { it.version }
+                }
+                doLast { println("konsist-compiler=" + versions.get()) }
+            }
+            """.trimIndent(),
+        )
+
+        val line = run("konsistCompiler").output.lineSequence().first { it.startsWith("konsist-compiler=") }
+        assertTrue(
+            line != "konsist-compiler=[]",
+            "Konsist no longer brings kotlin-compiler-embeddable; update this test",
+        )
+        assertTrue(
+            !line.contains(ALIGNED_KOTLIN),
+            "archTest must resolve the compiler Konsist asks for, not the aligned version: $line",
         )
     }
 
@@ -279,6 +330,17 @@ class AgentGuardrailsPluginFunctionalTest {
         """,
     )
 
+    private fun writeGreetingStore() = write(
+        "src/main/kotlin/com/acme/adapters/GreetingStore.kt",
+        """
+        package com.acme.adapters
+
+        class GreetingStore {
+            fun save(greeting: String): String = greeting
+        }
+        """,
+    )
+
     private fun write(path: String, content: String) {
         val file = File(projectDir, path)
         file.parentFile.mkdirs()
@@ -296,5 +358,6 @@ class AgentGuardrailsPluginFunctionalTest {
 
     private companion object {
         const val OUTPUT_TAIL = 6000
+        const val ALIGNED_KOTLIN = "1.9.25"
     }
 }

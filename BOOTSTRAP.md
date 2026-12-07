@@ -48,7 +48,11 @@ First check whether the plugin is published:
 curl -fsS https://plugins.gradle.org/m2/io/github/lspahija/agent-guardrails/io.github.lspahija.agent-guardrails.gradle.plugin/maven-metadata.xml
 ```
 
-### 2a. Published (the command printed XML)
+If it printed XML, use 2a. If it failed with 404, use 2b. Any other failure (403, a timeout) usually means a
+proxy is in the way, not that the plugin is missing: try 2a and run `./gradlew help`, and fall back to 2b only
+if Gradle cannot resolve the plugin either.
+
+### 2a. Published
 
 Use the newest `<release>` version from that XML. In each Kotlin module's `build.gradle.kts`:
 
@@ -59,7 +63,7 @@ plugins {
 }
 ```
 
-### 2b. Not published yet (the command failed)
+### 2b. Not published yet
 
 Consume it from source as a git submodule pinned to the newest release tag:
 
@@ -112,9 +116,18 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
   or stricter than the plugin's, or that have a reason a reviewer would accept, into `config/detekt/detekt.yml`
   (it is layered over the plugin defaults). Do not carry over legacy settings that loosen a rule (a longer
   `MaxLineLength`, a disabled rule): baseline those findings in step 4 instead, and list what you dropped.
-  Move any custom detekt rule modules to `detektPlugins(...)`. If the repo is on detekt 2.x, stop and report.
+  Move any custom detekt rule modules to `detektPlugins(...)`. Delete any block that pins the `detekt`
+  configuration's Kotlin version (`getSupportedKotlinVersion()`): the plugin does that. If the repo is on
+  detekt 2.x, stop and report.
+- **Spring dependency management** (`io.spring.dependency-management`) aligns every Kotlin artifact to the
+  project's Kotlin version. The plugin undoes that for detekt and for the `archTest` classpath (0.1.3+), whose
+  tools need their own Kotlin compiler; do not add workarounds for it.
+- **Newer tool versions:** to use a newer Kover, or a newer detekt 1.23.x patch, than the plugin brings, declare
+  it next to the plugin, e.g. `id("org.jetbrains.kotlinx.kover") version "0.9.11"`, with a comment saying why.
+  List it in the report so it can be removed once the plugin catches up.
 - **Existing ktlint/Spotless:** the plugin formats with ktlint through detekt. Keep only one formatter; if you
-  keep the repo's, tell the human the two may disagree.
+  keep the repo's, tell the human the two may disagree. When you drop the repo's ktlint plugin, keep
+  `.editorconfig`: detekt's ktlint reads it. Its ktlint version may differ, so expect a few reformatted lines.
 - **Internal mirrors:** the plugin declares no repositories. In 2b the plugin build itself also needs the mirror:
   use [`init-scripts/enterprise-mirror.init.gradle.kts`](init-scripts/enterprise-mirror.init.gradle.kts).
 
@@ -136,7 +149,13 @@ For an existing repo, merge instead of duplicating:
 - **AGENTS.md existed:** it was kept. Add the plugin's Commands, "When you are corrected" and "Rules and what
   enforces them" sections from the template (`build-logic/agent-guardrails/src/main/resources/agent-guardrails/
   templates/AGENTS.md`, or the same path in the plugin repo) with `{{...}}` placeholders filled in. Delete
-  existing prose rules that a check now enforces. Keep the file under 150 lines.
+  existing prose rules that a check now enforces. Keep the file under 150 lines: move reference material
+  (architecture overview, tech stack, endpoints) into `docs/` and link to it, and keep commands, judgment calls
+  and the rules table in AGENTS.md.
+- **`config/detekt/detekt.yml` existed:** it was kept, so merge the template's header comment and settings by
+  hand. Overriding a rule's `excludes` replaces detekt's default excludes (test sources), so repeat
+  `'**/test/**'` and friends when you scope a rule to one more file. `ignoreAnnotated` for a framework pattern
+  (Spring MVC handlers returning a view name) is fine with a comment giving the reason.
 - **CLAUDE.md, `.cursor/rules`, `GEMINI.md` or similar existed:** other agents never read them, so move
   their content into AGENTS.md. Drop lines a check now enforces; a convention that could be a check is a
   candidate for step 5. Then delete `CLAUDE.md`: Claude Code reads `AGENTS.md` directly (v2.1.277+) when there
@@ -144,24 +163,30 @@ For an existing repo, merge instead of duplicating:
   it with a line `@AGENTS.md`. Do not create a `CLAUDE.md` otherwise.
 - **A hook manager existed:** undo the hooks path (`git config --unset core.hooksPath`), delete `.githooks/`,
   and add `./gradlew detekt` to its pre-commit stage and `./gradlew agentCheck` to its pre-push stage.
-- **CI existed:** if the repo already has a build workflow, add an `./gradlew agentCheck` step to it and delete
-  the generated workflow, or keep the generated one. Either way make sure checkout fetches submodules (2b).
+- **CI existed:** if the repo already has a build workflow, run `agentCheck` there and delete the generated
+  workflow, or keep the generated one. Prefer one invocation (`./gradlew build agentCheck`) over a second step,
+  so Gradle configures once. Either way make sure checkout fetches submodules (2b).
 
 ## 4. Get to green without weakening anything
 
 Run `./gradlew agentCheck` and work through the failures in this order.
 
 1. **Formatting.** Run `./gradlew agentFix`, then review the diff. On an existing repo this can touch many
-   files; commit it on its own as "Apply ktlint formatting" so reviewers can skim it.
+   files; commit it on its own as "Apply ktlint formatting" so reviewers can skim it. If it changed nothing,
+   there is nothing to commit.
 2. **Existing detekt findings.** Do not fix hundreds of findings or loosen thresholds. Freeze them:
    `./gradlew detektBaseline` writes `config/detekt/baseline.xml` in each module, and only new violations fail
-   from then on. Commit the baselines separately. For your report, count findings per rule:
+   from then on. Commit the baselines separately. For your report, count baseline entries per rule (identical
+   findings in one function share an entry):
    `grep -ho '<ID>[A-Za-z]*' $(git ls-files '*baseline.xml') | sort | uniq -c | sort -rn`.
    Re-run `detektBaseline` after step 5 adds rules, so existing violations of new rules are frozen too.
    Baseline only debt. If a rule is wrong for one specific place by design (a CLI's `Main.kt` printing to
    stdout), scope it out in that module's `config/detekt/detekt.yml` with a YAML comment giving the reason.
 3. **Architecture tests.** Read `ArchitectureTest`. Make it describe the architecture the repo actually
-   intends: adjust `FORBIDDEN_IN_DOMAIN` and the package names to the real layering. If existing code violates
+   intends: adjust `FORBIDDEN_LAYERS`, `FORBIDDEN_FRAMEWORKS` and the package names to the real layering. If
+   the repo has no `domain` package (package by feature, say), the domain test is reported as skipped, not
+   passed: rewrite it for the real layering (for example, JPA entities import no web or data-access code) so
+   it guards something. If existing code violates
    an intended rule, add those path suffixes to the test's `GRANDFATHERED` set so new violations still fail,
    and list them for the human. Never delete a test to get green.
 4. **Coverage.** Run `./gradlew :<module>:koverLog` for each module to see its current line coverage (the
@@ -177,7 +202,9 @@ Run `./gradlew agentCheck` and work through the failures in this order.
 The plugin only carries rules that hold in any Kotlin repo. Now find this repo's own recurring mistakes:
 
 - Read `git log` for reverts and fix-up commits, PR review comments if you can reach them, existing
-  `@Suppress` annotations, TODO/FIXME workarounds, and conventions in README/CONTRIBUTING/AGENTS.md.
+  `@Suppress` annotations, TODO/FIXME workarounds, and conventions in README/CONTRIBUTING/AGENTS.md. If there
+  is no useful history (a fresh import), start from the documented conventions and the patterns the code
+  follows consistently.
 - For each mistake that recurs, make it impossible at the highest level that works:
 
 | Kind of rule | Where it goes |
@@ -219,7 +246,10 @@ If pstack is available to you now, run `correct` on this repo to find recurring 
 - Prove the guardrails are live: add `Thread.sleep(1)` to a production function, run `./gradlew detekt`, confirm
   it fails naming `ThreadSleep`, then revert.
 - CI runs `agentCheck` and checks out submodules if you used 2b.
-- Commit in reviewable steps: plugin wiring and agent files; formatting; baseline; repo-specific rules.
+- Commit in reviewable steps, for example: plugin wiring and agent files; formatting; baseline; repo-specific
+  rules. The order can change, but each commit should build.
+- If the git hooks cannot run where you work (Gradle has no network there, say), run `agentCheck` where it does
+  run, such as CI, commit with `--no-verify`, and say so in the report.
 
 Report to the human, briefly: how the plugin is consumed (Portal or submodule at which tag); files added or
 merged; every default you changed and why; legacy settings you dropped; baseline finding count per rule;

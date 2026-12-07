@@ -12,6 +12,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.file.FileCollection
 import org.gradle.api.plugins.jvm.JvmTestSuite
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
@@ -89,7 +90,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
 
         project.configurations.matching { it.name == "detekt" }.configureEach {
             resolutionStrategy.eachDependency {
-                if (requested.group == "org.jetbrains.kotlin") useVersion(getSupportedKotlinVersion())
+                if (requested.group == KOTLIN_GROUP) useVersion(getSupportedKotlinVersion())
             }
         }
 
@@ -138,11 +139,32 @@ class AgentGuardrailsPlugin : Plugin<Project> {
                     implementation.add("com.lemonappdev:konsist:${Versions.KONSIST}")
                 }
                 targets.all {
-                    testTask.configure { mustRunAfter("detekt") }
+                    testTask.configure {
+                        mustRunAfter("detekt")
+                        inputs.files(project.fileTree("src") { include("**/*.kt") })
+                            .withPropertyName("konsistSources")
+                            .withPathSensitivity(PathSensitivity.RELATIVE)
+                    }
                 }
             }
         }
         project.tasks.named("check") { dependsOn(ARCH_TEST) }
+        project.afterEvaluate { keepKonsistKotlinVersions(project) }
+    }
+
+    /**
+     * Konsist parses sources with its own kotlin-compiler-embeddable. Builds that align every
+     * org.jetbrains.kotlin artifact to the project's Kotlin version (Spring dependency management does)
+     * break it with "Extensions storage is not registered". Registered after evaluation so it runs after
+     * those alignment rules; normal conflict resolution still lifts the stdlib to the project's version.
+     */
+    private fun keepKonsistKotlinVersions(project: Project) {
+        project.configurations.matching { it.name.startsWith(ARCH_TEST) }.configureEach {
+            resolutionStrategy.eachDependency {
+                val requestedVersion = requested.version
+                if (requested.group == KOTLIN_GROUP && !requestedVersion.isNullOrEmpty()) useVersion(requestedVersion)
+            }
+        }
     }
 
     private fun configureCoverage(project: Project, extension: AgentGuardrailsExtension) {
@@ -168,7 +190,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         project.tasks.withType(Test::class.java).configureEach {
             testLogging {
                 exceptionFormat = TestExceptionFormat.FULL
-                events("failed")
+                events("failed", "skipped")
             }
         }
     }
@@ -178,6 +200,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         const val DETEKT_PLUGINS = "detektPlugins"
         const val DETEKT_OVERRIDES = "config/detekt/detekt.yml"
         const val ARCH_TEST = "archTest"
+        const val KOTLIN_GROUP = "org.jetbrains.kotlin"
         const val DEFAULT_MIN_LINE_COVERAGE = 60
         const val DEFAULT_MAX_AGENTS_MD_LINES = 150
         const val DEFAULT_BASE_PACKAGE = "com.example"
