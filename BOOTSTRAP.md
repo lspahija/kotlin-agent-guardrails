@@ -117,7 +117,7 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
 ./gradlew agentGuardrailsInit
 ```
 
-It never overwrites existing files. It writes `AGENTS.md`, `CLAUDE.md`, `.githooks/pre-commit` and `pre-push`,
+It never overwrites existing files. It writes `AGENTS.md`, `.githooks/pre-commit` and `pre-push`,
 `.github/workflows/agent-guardrails.yml`, `config/detekt/detekt.yml`, and a starter Konsist
 `src/archTest/kotlin/<base package>/ArchitectureTest.kt`, all at the repo root. It also runs
 `git config core.hooksPath .githooks`. In a multi-module build, move `ArchitectureTest.kt` into each Kotlin
@@ -130,7 +130,9 @@ For an existing repo, merge instead of duplicating:
   enforces them" sections from the template (`build-logic/agent-guardrails/src/main/resources/agent-guardrails/
   templates/AGENTS.md`, or the same path in the plugin repo) with `{{...}}` placeholders filled in. Delete
   existing prose rules that a check now enforces. Keep the file under 150 lines.
-- **CLAUDE.md existed:** make sure it contains a line `@AGENTS.md`. Point other agent files (`.cursor/rules`,
+- **Claude Code:** it reads `AGENTS.md` directly (v2.1.277+) when there is no `CLAUDE.md`. Do not create one.
+  If a `CLAUDE.md` already exists, Claude Code reads it instead of `AGENTS.md`: if it holds only `@AGENTS.md`,
+  delete it; otherwise make sure it contains a line `@AGENTS.md`. Point other agent files (`.cursor/rules`,
   `GEMINI.md`) at AGENTS.md rather than repeating it.
 - **A hook manager existed:** undo the hooks path (`git config --unset core.hooksPath`), delete `.githooks/`,
   and add `./gradlew detekt` to its pre-commit stage and `./gradlew agentCheck` to its pre-push stage.

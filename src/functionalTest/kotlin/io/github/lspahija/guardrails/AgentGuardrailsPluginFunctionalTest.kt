@@ -79,7 +79,6 @@ class AgentGuardrailsPluginFunctionalTest {
         run("agentGuardrailsInit")
         listOf(
             "AGENTS.md",
-            "CLAUDE.md",
             ".githooks/pre-commit",
             ".githooks/pre-push",
             ".github/workflows/agent-guardrails.yml",
@@ -87,6 +86,10 @@ class AgentGuardrailsPluginFunctionalTest {
             "src/archTest/kotlin/com/acme/ArchitectureTest.kt",
         ).forEach { path -> assertTrue(File(projectDir, path).isFile, "agentGuardrailsInit did not create $path") }
         assertTrue(File(projectDir, ".githooks/pre-commit").canExecute(), "pre-commit hook is not executable")
+        assertTrue(
+            !File(projectDir, "CLAUDE.md").exists(),
+            "Claude Code reads AGENTS.md itself; a CLAUDE.md would stop it reading nested AGENTS.md files",
+        )
         assertTrue(File(projectDir, "AGENTS.md").readText().contains("com.acme"), "AGENTS.md was not rendered")
         assertTrue(
             File(projectDir, ".github/workflows/agent-guardrails.yml").readText().contains("submodules: recursive"),

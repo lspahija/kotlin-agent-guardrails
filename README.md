@@ -35,7 +35,7 @@ grandfathered architecture violations), how to add repo-specific rules, and how 
 | `archTest` suite with Konsist | Architecture rules as tests: domain stays framework-free, code stays under your base package |
 | Kover | Line-coverage floor (default 60%) |
 | `agentsMdCheck` | AGENTS.md must exist and stay under 150 lines: a map, not a manual |
-| `agentGuardrailsInit` | Writes AGENTS.md, CLAUDE.md, git hooks, a CI workflow and a starter architecture test |
+| `agentGuardrailsInit` | Writes AGENTS.md, git hooks, a CI workflow and a starter architecture test |
 | Baseline ratchet | `./gradlew detektBaseline` records existing findings, so only new violations fail |
 
 ### The `guardrails` rules
@@ -113,7 +113,8 @@ exactly this way. Or run `./gradlew publishToMavenLocal` here and add `mavenLoca
 Everything an agent needs is in the repo, so no agent-specific hooks are required:
 
 - **Codex, Cursor and most agents** read `AGENTS.md` automatically.
-- **Claude Code** reads `CLAUDE.md`, which imports `AGENTS.md` with `@AGENTS.md`.
+- **Claude Code** reads `AGENTS.md` directly since v2.1.277, as long as the repo has no `CLAUDE.md`. On older
+  versions, add a one-line `CLAUDE.md` containing `@AGENTS.md`.
 - **Gemini CLI**: set `contextFileName` to `AGENTS.md` in its settings.
 - **Git hooks** run detekt on commit and `agentCheck` on push for every agent and human. `agentGuardrailsInit`
   enables them with `git config core.hooksPath .githooks`.

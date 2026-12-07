@@ -43,7 +43,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
             }
             project.tasks.register("agentGuardrailsInit", AgentGuardrailsInit::class.java) {
                 group = GROUP
-                description = "Writes AGENTS.md, CLAUDE.md, git hooks, a CI workflow and a starter architecture test."
+                description = "Writes AGENTS.md, git hooks, a CI workflow and a starter architecture test."
                 targetDir.set(project.layout.projectDirectory)
                 basePackage.set(extension.basePackage)
                 minLineCoverage.set(extension.minLineCoverage)

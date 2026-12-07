@@ -36,7 +36,6 @@ abstract class AgentGuardrailsInit @Inject constructor(
         val packagePath = basePackage.get().replace('.', '/')
         val templates = linkedMapOf(
             "AGENTS.md" to "AGENTS.md",
-            "CLAUDE.md" to "CLAUDE.md",
             "pre-commit" to ".githooks/pre-commit",
             "pre-push" to ".githooks/pre-push",
             "agent-guardrails.yml" to ".github/workflows/agent-guardrails.yml",
