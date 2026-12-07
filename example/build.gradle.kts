@@ -1,5 +1,5 @@
 plugins {
-    kotlin("jvm") version "2.1.21"
+    kotlin("jvm") version "2.5.0"
     id("io.github.lspahija.agent-guardrails")
 }
 
@@ -11,6 +11,7 @@ agentGuardrails {
 
 dependencies {
     testImplementation(kotlin("test"))
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     "detektPlugins"(project(":repo-rules")) { isTransitive = false }
 }
 

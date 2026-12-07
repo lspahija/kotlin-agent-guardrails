@@ -79,6 +79,12 @@ class ArchitectureTest {
         val FORBIDDEN_FRAMEWORKS = listOf(
             "org.springframework",
             "io.ktor",
+            "io.quarkus",
+            "io.smallrye",
+            "io.vertx",
+            "jakarta.enterprise",
+            "jakarta.ws.rs",
+            "org.eclipse.microprofile",
             "jakarta.persistence",
             "javax.persistence",
             "java.sql",

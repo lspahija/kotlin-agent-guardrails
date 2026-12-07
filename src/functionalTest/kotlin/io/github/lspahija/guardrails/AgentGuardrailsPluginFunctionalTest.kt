@@ -47,6 +47,7 @@ class AgentGuardrailsPluginFunctionalTest {
 
             dependencies {
                 testImplementation(kotlin("test"))
+                testRuntimeOnly("org.junit.platform:junit-platform-launcher")
             }
 
             tasks.test {
@@ -307,6 +308,56 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
+    fun `a Quarkus app passes agentCheck, with coverage from QuarkusTest and every source set linted`() {
+        writeQuarkusApp()
+        run("agentGuardrailsInit")
+
+        val result = run("agentCheck")
+        listOf(":detekt", ":test", ":archTest", ":koverVerify").forEach { task ->
+            assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
+        }
+
+        write(
+            "src/integrationTest/kotlin/com/acme/PricingIT.kt",
+            """
+            package com.acme
+
+            fun waitForStartup() = Thread.sleep(1)
+            """,
+        )
+        val detekt = runAndFail("detekt").output
+        assertTrue(
+            detekt.contains("ThreadSleep") && detekt.contains("PricingIT.kt"),
+            "detekt must check Quarkus's integrationTest sources:\n${detekt.relevantTail(OUTPUT_TAIL)}",
+        )
+    }
+
+    @Test
+    fun `architecture test rejects domain code that uses Quarkus`() {
+        writeQuarkusApp()
+        write(
+            "src/main/kotlin/com/acme/domain/Discount.kt",
+            """
+            package com.acme.domain
+
+            import jakarta.enterprise.context.ApplicationScoped
+
+            @ApplicationScoped
+            class Discount {
+                fun apply(cents: Int): Int = cents
+            }
+            """,
+        )
+        run("agentGuardrailsInit")
+
+        val output = runAndFail("archTest").output
+        assertTrue(
+            output.contains("imports jakarta.enterprise.context.ApplicationScoped"),
+            "archTest must treat Quarkus (CDI) as a framework:\n${output.relevantTail(OUTPUT_TAIL)}",
+        )
+    }
+
+    @Test
     fun `agentsMdCheck rejects a missing or bloated AGENTS file`() {
         assertTrue(runAndFail("agentsMdCheck").output.contains("AGENTS.md is missing"))
 
@@ -330,6 +381,83 @@ class AgentGuardrailsPluginFunctionalTest {
         """,
     )
 
+    private fun writeQuarkusApp() {
+        write(
+            "build.gradle.kts",
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm")
+                id("io.quarkus") version "$quarkusVersion"
+                id("io.github.lspahija.agent-guardrails")
+            }
+
+            group = "com.acme"
+
+            agentGuardrails {
+                minLineCoverage.set(80)
+            }
+
+            dependencies {
+                implementation(enforcedPlatform("io.quarkus.platform:quarkus-bom:$quarkusVersion"))
+                implementation("io.quarkus:quarkus-arc")
+                testImplementation("io.quarkus:$quarkusJunit")
+                testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+            }
+
+            tasks.test {
+                useJUnitPlatform()
+                systemProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager")
+            }
+            """,
+        )
+        write(
+            "src/main/kotlin/com/acme/domain/Money.kt",
+            """
+            package com.acme.domain
+
+            private const val TAX_DIVISOR = 10
+
+            fun withTax(cents: Int): Int = cents + cents / TAX_DIVISOR
+            """,
+        )
+        write(
+            "src/main/kotlin/com/acme/application/Pricing.kt",
+            """
+            package com.acme.application
+
+            import com.acme.domain.withTax
+            import jakarta.inject.Singleton
+
+            @Singleton
+            class Pricing {
+                fun quote(cents: Int): Int = withTax(cents)
+            }
+            """,
+        )
+        write(
+            "src/test/kotlin/com/acme/application/PricingTest.kt",
+            """
+            package com.acme.application
+
+            import io.quarkus.test.junit.QuarkusTest
+            import jakarta.inject.Inject
+            import org.junit.jupiter.api.Assertions.assertEquals
+            import org.junit.jupiter.api.Test
+
+            @QuarkusTest
+            class PricingTest {
+                @Inject
+                lateinit var pricing: Pricing
+
+                @Test
+                fun `quotes include tax`() {
+                    assertEquals(110, pricing.quote(100))
+                }
+            }
+            """,
+        )
+    }
+
     private fun writeGreetingStore() = write(
         "src/main/kotlin/com/acme/adapters/GreetingStore.kt",
         """
@@ -351,12 +479,20 @@ class AgentGuardrailsPluginFunctionalTest {
         .withProjectDir(projectDir)
         .withPluginClasspath()
         .withArguments(*arguments, "--stacktrace")
+        .apply { testGradleVersion?.let { version -> withGradleVersion(version) } }
 
     private fun run(vararg arguments: String): BuildResult = runner(*arguments).build()
 
     private fun runAndFail(vararg arguments: String): BuildResult = runner(*arguments).buildAndFail()
 
     private companion object {
+        val testGradleVersion: String? = System.getProperty("guardrails.testGradleVersion")?.ifBlank { null }
+        val quarkusVersion: String = System.getProperty("guardrails.testQuarkusVersion")
+
+        /** Quarkus 3.31 renamed quarkus-junit5 to quarkus-junit when it moved to JUnit 6. */
+        val quarkusJunit: String = quarkusVersion.split(".").let { (major, minor) ->
+            if (major.toInt() == 3 && minor.toInt() < 31) "quarkus-junit5" else "quarkus-junit"
+        }
         const val OUTPUT_TAIL = 6000
         const val ALIGNED_KOTLIN = "1.9.25"
     }

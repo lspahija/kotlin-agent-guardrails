@@ -2,12 +2,20 @@ import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 
 plugins {
     `kotlin-dsl`
-    id("com.gradle.plugin-publish") version "1.3.1"
+    id("com.gradle.plugin-publish") version "2.2.1"
 }
 
 val detektVersion: String by project
 val konsistVersion: String by project
 val koverVersion: String by project
+val testGradleVersion: String by project
+val testKotlinVersion: String by project
+val testJavaVersion: String by project
+val testQuarkusVersion: String by project
+
+kotlin {
+    jvmToolchain(17)
+}
 
 val bundledRules: Configuration by configurations.creating {
     isCanBeConsumed = false
@@ -24,7 +32,7 @@ dependencies {
     implementation("io.gitlab.arturbosch.detekt:detekt-gradle-plugin:$detektVersion")
     implementation("org.jetbrains.kotlinx:kover-gradle-plugin:$koverVersion")
     bundledRules(project(":detekt-rules"))
-    kotlinPluginForFunctionalTests("org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.21")
+    kotlinPluginForFunctionalTests("org.jetbrains.kotlin:kotlin-gradle-plugin:$testKotlinVersion")
 }
 
 val generateVersions by tasks.registering {
@@ -61,9 +69,14 @@ testing {
             targets.all {
                 testTask.configure {
                     maxParallelForks = 2
+                    javaLauncher.set(
+                        javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(testJavaVersion)) },
+                    )
+                    systemProperty("guardrails.testGradleVersion", testGradleVersion)
+                    systemProperty("guardrails.testQuarkusVersion", testQuarkusVersion)
                     testLogging {
                         exceptionFormat = TestExceptionFormat.FULL
-                        events("failed")
+                        events("failed", "skipped")
                     }
                 }
             }

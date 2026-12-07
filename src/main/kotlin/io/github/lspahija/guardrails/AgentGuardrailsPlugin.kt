@@ -11,8 +11,10 @@ import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.file.FileCollection
+import org.gradle.api.file.SourceDirectorySet
 import org.gradle.api.plugins.jvm.JvmTestSuite
 import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
@@ -95,7 +97,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         }
 
         val configFiles = detektConfigFiles(project, resources)
-        val sources = project.files(SOURCE_DIRS.map { project.file(it) })
+        val sources = sourceDirs(project)
 
         project.extensions.configure(DetektExtension::class.java) {
             buildUponDefaultConfig = true
@@ -119,6 +121,23 @@ class AgentGuardrailsPlugin : Plugin<Project> {
 
         project.tasks.named("test") { mustRunAfter("detekt") }
     }
+
+    /**
+     * Every source set's Kotlin and Java directories, so source sets other plugins add (Quarkus's
+     * integrationTest and native-test, say) are checked too. Generated sources under build/ are not.
+     */
+    private fun sourceDirs(project: Project): FileCollection = project.files(
+        project.provider {
+            val buildDir = project.layout.buildDirectory.get().asFile
+            project.extensions.getByType(SourceSetContainer::class.java)
+                .flatMap { sourceSet ->
+                    val kotlin = sourceSet.extensions.findByName("kotlin") as? SourceDirectorySet
+                    kotlin?.srcDirs.orEmpty() + project.file("src/${sourceSet.name}/kotlin") + sourceSet.java.srcDirs
+                }
+                .filterNot { dir -> dir.startsWith(buildDir) }
+                .distinct()
+        },
+    )
 
     private fun detektConfigFiles(
         project: Project,
@@ -204,12 +223,5 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         const val DEFAULT_MIN_LINE_COVERAGE = 60
         const val DEFAULT_MAX_AGENTS_MD_LINES = 150
         const val DEFAULT_BASE_PACKAGE = "com.example"
-        val SOURCE_DIRS = listOf(
-            "src/main/kotlin",
-            "src/main/java",
-            "src/test/kotlin",
-            "src/test/java",
-            "src/archTest/kotlin",
-        )
     }
 }

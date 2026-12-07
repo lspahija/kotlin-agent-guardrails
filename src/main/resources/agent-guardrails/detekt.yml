@@ -18,7 +18,7 @@ guardrails:
     active: true
   ConsoleOutput:
     active: true
-    excludes: ['**/test/**', '**/testFixtures/**', '**/archTest/**', '**/functionalTest/**', '**/integrationTest/**', '**/*.kts']
+    excludes: ['**/test/**', '**/testFixtures/**', '**/archTest/**', '**/functionalTest/**', '**/integrationTest/**', '**/native-test/**', '**/nativeTest/**', '**/*.kts']
   SuppressionWithoutReason:
     active: true
   VagueClassName:
@@ -26,7 +26,7 @@ guardrails:
 
 naming:
   FunctionNaming:
-    excludes: ['**/test/**', '**/testFixtures/**', '**/archTest/**', '**/functionalTest/**', '**/integrationTest/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**']
+    excludes: ['**/test/**', '**/testFixtures/**', '**/archTest/**', '**/functionalTest/**', '**/integrationTest/**', '**/native-test/**', '**/nativeTest/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**']
 
 complexity:
   LongMethod:
@@ -47,7 +47,7 @@ style:
   ForbiddenComment:
     active: true
   MagicNumber:
-    excludes: ['**/test/**', '**/testFixtures/**', '**/archTest/**', '**/functionalTest/**', '**/integrationTest/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**']
+    excludes: ['**/test/**', '**/testFixtures/**', '**/archTest/**', '**/functionalTest/**', '**/integrationTest/**', '**/native-test/**', '**/nativeTest/**', '**/androidTest/**', '**/commonTest/**', '**/jvmTest/**']
   MaxLineLength:
     maxLineLength: 120
   ReturnCount:

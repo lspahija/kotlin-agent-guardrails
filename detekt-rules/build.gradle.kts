@@ -4,6 +4,10 @@ plugins {
 
 val detektVersion: String by project
 
+kotlin {
+    jvmToolchain(17)
+}
+
 dependencies {
     compileOnly("io.gitlab.arturbosch.detekt:detekt-api:$detektVersion")
 
