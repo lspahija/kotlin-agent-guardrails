@@ -2,6 +2,7 @@ package io.github.lspahija.guardrails.tasks
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
@@ -20,6 +21,10 @@ abstract class AgentGuardrailsInit @Inject constructor(
 ) : DefaultTask() {
     @get:Internal
     abstract val targetDir: DirectoryProperty
+
+    /** Directories of the Kotlin modules; each gets its own architecture test. Empty means the root. */
+    @get:Internal
+    abstract val kotlinModuleDirs: ConfigurableFileCollection
 
     @get:Input
     abstract val basePackage: Property<String>
@@ -40,9 +45,12 @@ abstract class AgentGuardrailsInit @Inject constructor(
             "pre-push" to ".githooks/pre-push",
             "agent-guardrails.yml" to ".github/workflows/agent-guardrails.yml",
             "detekt-overrides.yml" to "config/detekt/detekt.yml",
-            "ArchitectureTest.kt" to "src/archTest/kotlin/$packagePath/ArchitectureTest.kt",
         )
         templates.forEach { (template, relativePath) -> writeIfAbsent(root.resolve(relativePath), render(template)) }
+        val architectureTest = render("ArchitectureTest.kt")
+        kotlinModuleDirs.files.ifEmpty { setOf(root) }.forEach { moduleDir ->
+            writeIfAbsent(moduleDir.resolve("src/archTest/kotlin/$packagePath/ArchitectureTest.kt"), architectureTest)
+        }
         root.resolve(".githooks").listFiles()?.forEach { it.setExecutable(true) }
         enableGitHooks(root)
     }

@@ -102,10 +102,17 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
   `agentGuardrails { basePackage.set("com.acme.billing") }`.
 - **Multi-module:** apply the plugin to the root project (it owns `agentsMdCheck` and `agentGuardrailsInit`)
   and to every Kotlin module. If the repo has a convention plugin in `build-logic`/`buildSrc`, apply it there.
+  If the root configures modules in a `subprojects {}` or `allprojects {}` block, declare the plugin with its
+  version in the root `plugins {}` block (no `apply false`) and add `apply(plugin = "io.github.lspahija.agent-guardrails")`
+  next to where that block applies Kotlin. Limit the block to the real Kotlin modules
+  (`configure(subprojects.filter { ... })`) once helper modules such as a rule module (step 5) exist.
 - **Existing detekt or Kover:** the plugin applies detekt 1.23.x and Kover 0.9.x itself. Remove the repo's own
   `id("io.gitlab.arturbosch.detekt")` and `id("org.jetbrains.kotlinx.kover")` lines and their versions.
-  Move custom detekt settings into `config/detekt/detekt.yml` (it is layered over the plugin defaults) and move
-  any custom detekt rule modules to `detektPlugins(...)`. If the repo is on detekt 2.x, stop and report.
+  Remove any `ignoreFailures = true`: it switches the checks off. Carry over only settings that are as strict
+  or stricter than the plugin's, or that have a reason a reviewer would accept, into `config/detekt/detekt.yml`
+  (it is layered over the plugin defaults). Do not carry over legacy settings that loosen a rule (a longer
+  `MaxLineLength`, a disabled rule): baseline those findings in step 4 instead, and list what you dropped.
+  Move any custom detekt rule modules to `detektPlugins(...)`. If the repo is on detekt 2.x, stop and report.
 - **Existing ktlint/Spotless:** the plugin formats with ktlint through detekt. Keep only one formatter; if you
   keep the repo's, tell the human the two may disagree.
 - **Internal mirrors:** the plugin declares no repositories. In 2b the plugin build itself also needs the mirror:
@@ -118,11 +125,11 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
 ```
 
 It never overwrites existing files. It writes `AGENTS.md`, `.githooks/pre-commit` and `pre-push`,
-`.github/workflows/agent-guardrails.yml`, `config/detekt/detekt.yml`, and a starter Konsist
-`src/archTest/kotlin/<base package>/ArchitectureTest.kt`, all at the repo root. It also runs
-`git config core.hooksPath .githooks`. In a multi-module build, move `ArchitectureTest.kt` into each Kotlin
-module's `src/archTest/kotlin/...` (adjust the base package per module). The root `config/detekt/detekt.yml`
-applies to every module; a module can layer its own `config/detekt/detekt.yml` on top.
+`.github/workflows/agent-guardrails.yml` and `config/detekt/detekt.yml` at the repo root, and a starter Konsist
+`src/archTest/kotlin/<base package>/ArchitectureTest.kt` in each Kotlin module (plugin 0.1.2+; with 0.1.1 it lands
+at the root only, so copy it into each Kotlin module). It also runs `git config core.hooksPath .githooks`.
+The root `config/detekt/detekt.yml` applies to every module; a module can layer its own
+`config/detekt/detekt.yml` on top.
 
 For an existing repo, merge instead of duplicating:
 
@@ -130,10 +137,11 @@ For an existing repo, merge instead of duplicating:
   enforces them" sections from the template (`build-logic/agent-guardrails/src/main/resources/agent-guardrails/
   templates/AGENTS.md`, or the same path in the plugin repo) with `{{...}}` placeholders filled in. Delete
   existing prose rules that a check now enforces. Keep the file under 150 lines.
-- **Claude Code:** it reads `AGENTS.md` directly (v2.1.277+) when there is no `CLAUDE.md`. Do not create one.
-  If a `CLAUDE.md` already exists, Claude Code reads it instead of `AGENTS.md`: if it holds only `@AGENTS.md`,
-  delete it; otherwise make sure it contains a line `@AGENTS.md`. Point other agent files (`.cursor/rules`,
-  `GEMINI.md`) at AGENTS.md rather than repeating it.
+- **CLAUDE.md, `.cursor/rules`, `GEMINI.md` or similar existed:** other agents never read them, so move
+  their content into AGENTS.md. Drop lines a check now enforces; a convention that could be a check is a
+  candidate for step 5. Then delete `CLAUDE.md`: Claude Code reads `AGENTS.md` directly (v2.1.277+) when there
+  is no `CLAUDE.md`. Keep a `CLAUDE.md` only for Claude-specific content or older Claude Code, and then start
+  it with a line `@AGENTS.md`. Do not create a `CLAUDE.md` otherwise.
 - **A hook manager existed:** undo the hooks path (`git config --unset core.hooksPath`), delete `.githooks/`,
   and add `./gradlew detekt` to its pre-commit stage and `./gradlew agentCheck` to its pre-push stage.
 - **CI existed:** if the repo already has a build workflow, add an `./gradlew agentCheck` step to it and delete
@@ -146,14 +154,21 @@ Run `./gradlew agentCheck` and work through the failures in this order.
 1. **Formatting.** Run `./gradlew agentFix`, then review the diff. On an existing repo this can touch many
    files; commit it on its own as "Apply ktlint formatting" so reviewers can skim it.
 2. **Existing detekt findings.** Do not fix hundreds of findings or loosen thresholds. Freeze them:
-   `./gradlew detektBaseline` writes `config/detekt/baseline.xml`, and only new violations fail from then on.
-   Commit the baseline separately, and record its finding count for your report.
+   `./gradlew detektBaseline` writes `config/detekt/baseline.xml` in each module, and only new violations fail
+   from then on. Commit the baselines separately. For your report, count findings per rule:
+   `grep -ho '<ID>[A-Za-z]*' $(git ls-files '*baseline.xml') | sort | uniq -c | sort -rn`.
+   Re-run `detektBaseline` after step 5 adds rules, so existing violations of new rules are frozen too.
+   Baseline only debt. If a rule is wrong for one specific place by design (a CLI's `Main.kt` printing to
+   stdout), scope it out in that module's `config/detekt/detekt.yml` with a YAML comment giving the reason.
 3. **Architecture tests.** Read `ArchitectureTest`. Make it describe the architecture the repo actually
    intends: adjust `FORBIDDEN_IN_DOMAIN` and the package names to the real layering. If existing code violates
-   an intended rule, add those exact paths to a `GRANDFATHERED` set in the test so new violations still fail,
+   an intended rule, add those path suffixes to the test's `GRANDFATHERED` set so new violations still fail,
    and list them for the human. Never delete a test to get green.
-4. **Coverage.** Run `./gradlew koverLog` to see current line coverage. Set
-   `agentGuardrails { minLineCoverage.set(<current, rounded down>) }` so coverage can only go up.
+4. **Coverage.** Run `./gradlew :<module>:koverLog` for each module to see its current line coverage (the
+   output does not name the module, so run one at a time). Set each module's floor to its current value
+   rounded down, so coverage can only go up: `agentGuardrails { minLineCoverage.set(25) }` in that module, or
+   in a `subprojects` block `extensions.configure<io.github.lspahija.guardrails.AgentGuardrailsExtension> { ... }`
+   with a per-module map. A floor of 0 turns the coverage check off for that module; say so in the report.
 5. **Anything else.** Fix the code. If a default rule is genuinely wrong for this repo, change it in
    `config/detekt/detekt.yml` with a YAML comment giving the reason, and list it in your report.
 
@@ -172,6 +187,11 @@ The plugin only carries rules that hold in any Kotlin repo. Now find this repo's
 | Custom code rule | a local detekt rule module, added with `detektPlugins(project(":repo-rules"))` |
 | Architecture rule | a Konsist test in `src/archTest` |
 | Anything else | any task wired into `check`, which `agentCheck` runs |
+
+For a local rule module: copy `example/repo-rules` from the plugin repo, rename the rule set, and add it with
+`detektPlugins(project(":repo-rules")) { isTransitive = false }` in each Kotlin module. Do not apply the plugin
+to the rule module itself, and make `agentCheck` run its tests from the root:
+`tasks.named("agentCheck") { dependsOn(":repo-rules:check") }`.
 
 Each failure message must say what is wrong and name the fix. Prove each new check: introduce the real mistake,
 run the check, see it fail with that message, then revert the mistake. Add a row per rule to the AGENTS.md
@@ -202,7 +222,8 @@ If pstack is available to you now, run `correct` on this repo to find recurring 
 - Commit in reviewable steps: plugin wiring and agent files; formatting; baseline; repo-specific rules.
 
 Report to the human, briefly: how the plugin is consumed (Portal or submodule at which tag); files added or
-merged; every default you changed and why; baseline finding count; coverage floor; grandfathered architecture
+merged; every default you changed and why; legacy settings you dropped; baseline finding count per rule;
+coverage floor per module; scoped exceptions and their reasons; grandfathered architecture
 violations; repo-specific rules added; whether pstack was installed; and suggested follow-ups, starting with
 burning down the baseline.
 

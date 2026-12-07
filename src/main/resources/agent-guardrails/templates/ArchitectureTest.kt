@@ -28,6 +28,7 @@ class ArchitectureTest {
     fun `domain code imports no frameworks or adapters`() {
         val violations = productionFiles
             .filter { file -> isUnder(file.packagee?.name, "$BASE_PACKAGE.domain") }
+            .filterNot { file -> isGrandfathered(file.path) }
             .flatMap { file ->
                 file.imports
                     .filter { import -> isForbiddenInDomain(import.name) }
@@ -39,6 +40,9 @@ class ArchitectureTest {
     private fun isForbiddenInDomain(importName: String): Boolean =
         FORBIDDEN_IN_DOMAIN.any { prefix -> importName.startsWith(prefix) }
 
+    private fun isGrandfathered(path: String): Boolean =
+        GRANDFATHERED.any { suffix -> File(path).invariantSeparatorsPath.endsWith(suffix) }
+
     private fun isUnder(packageName: String?, root: String): Boolean =
         packageName == root || packageName.orEmpty().startsWith("$root.")
 
@@ -47,6 +51,13 @@ class ArchitectureTest {
 
     private companion object {
         const val BASE_PACKAGE = "{{basePackage}}"
+
+        /**
+         * Files that already broke these rules when the guardrails were adopted, as path
+         * suffixes such as "src/main/kotlin/com/acme/domain/LegacyDao.kt". New violations
+         * still fail. Only ever shrink this.
+         */
+        val GRANDFATHERED = setOf<String>()
 
         val FORBIDDEN_IN_DOMAIN = listOf(
             "$BASE_PACKAGE.adapters",

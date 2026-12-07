@@ -45,6 +45,13 @@ class AgentGuardrailsPlugin : Plugin<Project> {
                 group = GROUP
                 description = "Writes AGENTS.md, git hooks, a CI workflow and a starter architecture test."
                 targetDir.set(project.layout.projectDirectory)
+                kotlinModuleDirs.from(
+                    project.provider {
+                        project.allprojects
+                            .filter { it.pluginManager.hasPlugin("org.jetbrains.kotlin.jvm") }
+                            .map { it.projectDir }
+                    },
+                )
                 basePackage.set(extension.basePackage)
                 minLineCoverage.set(extension.minLineCoverage)
                 maxAgentsMdLines.set(extension.maxAgentsMdLines)

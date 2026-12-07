@@ -139,6 +139,14 @@ class AgentGuardrailsPluginFunctionalTest {
 
         assertTrue(File(projectDir, "AGENTS.md").isFile, "root AGENTS.md was not created")
         assertTrue(!File(projectDir, "app/AGENTS.md").exists(), "init must not write repo files into modules")
+        assertTrue(
+            File(projectDir, "app/src/archTest/kotlin/com/acme/ArchitectureTest.kt").isFile,
+            "each Kotlin module must get its own architecture test",
+        )
+        assertTrue(
+            !File(projectDir, "src/archTest").exists(),
+            "the non-Kotlin root must not get an architecture test it would never run",
+        )
 
         write("config/detekt/detekt.yml", "style:\n  MaxLineLength:\n    maxLineLength: 60")
         write(
