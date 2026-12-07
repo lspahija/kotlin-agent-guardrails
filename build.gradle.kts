@@ -74,6 +74,7 @@ testing {
                     )
                     systemProperty("guardrails.testGradleVersion", testGradleVersion)
                     systemProperty("guardrails.testQuarkusVersion", testQuarkusVersion)
+                    systemProperty("guardrails.testKotlinVersion", testKotlinVersion)
                     testLogging {
                         exceptionFormat = TestExceptionFormat.FULL
                         events("failed", "skipped")

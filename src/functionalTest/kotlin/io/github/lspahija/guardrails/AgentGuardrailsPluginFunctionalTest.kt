@@ -347,6 +347,7 @@ class AgentGuardrailsPluginFunctionalTest {
     fun `a project building for JDK 25 with a toolchain passes agentCheck while Gradle runs on an older JDK`() {
         val jdk25 = System.getenv(JDK_25_ENV)
         assumeTrue(jdk25 != null && Runtime.version().feature() < JDK_25, "needs $JDK_25_ENV and Gradle on JDK < 25")
+        assumeTrue(kotlinTargetsJdk25, "Kotlin $kotlinVersion cannot compile for JVM 25 (needs 2.3+)")
         File(projectDir, "build.gradle.kts").appendText("\nkotlin {\n    jvmToolchain(25)\n}\n")
         writeGreeter()
         writeGreeterTest()
@@ -525,6 +526,10 @@ class AgentGuardrailsPluginFunctionalTest {
         }
         const val OUTPUT_TAIL = 6000
         const val JDK_25 = 25
+        val kotlinVersion: String = System.getProperty("guardrails.testKotlinVersion")
+        val kotlinTargetsJdk25: Boolean = kotlinVersion.split(".").let { (major, minor) ->
+            KotlinVersion(major.toInt(), minor.toInt()) >= KotlinVersion(2, 3)
+        }
         const val JDK_25_ENV = "JAVA_HOME_25_X64"
         const val ALIGNED_KOTLIN = "1.9.25"
     }
