@@ -59,23 +59,13 @@ fun frameBytes(frames: Int): Int = frames * 512
 
 ## Quick start
 
-The plugin is not on the Gradle Plugin Portal yet (see [Publishing](#publishing)). Until then, use it from a
-checkout as a composite build. Clone this repo next to your project, then in your project:
+The plugin is on the [Gradle Plugin Portal](https://plugins.gradle.org/plugin/io.github.lspahija.agent-guardrails).
+In each Kotlin module's `build.gradle.kts`:
 
 ```kotlin
-// settings.gradle.kts
-pluginManagement {
-    includeBuild("../kotlin-agent-guardrails")
-    repositories { gradlePluginPortal(); mavenCentral() }
-}
-dependencyResolutionManagement { repositories { mavenCentral() } }
-```
-
-```kotlin
-// build.gradle.kts
 plugins {
     kotlin("jvm") version "2.1.21"
-    id("io.github.lspahija.agent-guardrails")
+    id("io.github.lspahija.agent-guardrails") version "0.1.1"
 }
 
 group = "com.acme.shop"
@@ -92,21 +82,10 @@ Then bootstrap the agent-facing files and run the checks:
 ./gradlew agentCheck
 ```
 
-To use it in CI and for teammates before it is on the Portal, add it as a git submodule pinned to a release
-and point `includeBuild` at it. The CI workflow `agentGuardrailsInit` writes checks out submodules:
-
-```sh
-git submodule add https://github.com/lspahija/kotlin-agent-guardrails build-logic/agent-guardrails
-git -C build-logic/agent-guardrails checkout v0.1.0
-```
-
-```kotlin
-pluginManagement { includeBuild("build-logic/agent-guardrails") }
-```
-
-[agent-guardrails-smoke-test](https://github.com/lspahija/agent-guardrails-smoke-test) is a fresh repo set up
-exactly this way. Or run `./gradlew publishToMavenLocal` here and add `mavenLocal()` to your
-`pluginManagement` repositories.
+To build from source instead (to try unreleased changes), add this repo as a git submodule and point
+`pluginManagement { includeBuild("build-logic/agent-guardrails") }` at it, then apply the plugin without a
+version. [agent-guardrails-smoke-test](https://github.com/lspahija/agent-guardrails-smoke-test) is set up this
+way; CI must check out submodules.
 
 ## Agent setup
 
