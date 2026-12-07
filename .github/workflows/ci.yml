@@ -6,7 +6,7 @@ on:
   pull_request:
 
 env:
-  JDKS: -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_25_X64
+  JDKS: -Porg.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME_21_X64,JAVA_HOME_25_X64
 
 jobs:
   build:
@@ -29,11 +29,16 @@ jobs:
           distribution: temurin
           java-version: |
             25
+            21
             17
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Build plugin, rule tests and functional tests
         run: ./gradlew build --stacktrace $JDKS ${{ matrix.test-versions }}
+
+      - name: Prove detekt names the fix when Gradle runs on JDK 25
+        if: matrix.versions == 'newest'
+        run: ./gradlew functionalTest --tests '*JDK 25*' -PtestJavaVersion=25 --stacktrace $JDKS
 
       - name: Run every guardrail on the example repo
         if: matrix.versions == 'newest'

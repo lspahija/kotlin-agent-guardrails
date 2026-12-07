@@ -145,8 +145,13 @@ mirror, point `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` at
 
 JDK 17+ and a Kotlin JVM project built with Gradle, with the Gradle wrapper committed (Konsist finds the
 project root by `gradlew`). Maven is not supported. CI tests the oldest and newest supported versions together:
-Gradle 8.14.3 with Kotlin 2.1.21, JDK 17 and Quarkus 3.20 LTS, and Gradle 9.9.3 with Kotlin 2.5.0, JDK 25 and
+Gradle 8.14.3 with Kotlin 2.1.21, JDK 17 and Quarkus 3.20 LTS, and Gradle 9.9.3 with Kotlin 2.5.0, JDK 21 and
 Quarkus 4.0. Built on detekt 1.23.8, Konsist 0.18.1 and Kover 0.9.11.
+
+Gradle itself must run on JDK 17 to 24: detekt 1.23 runs inside Gradle and cannot run on JDK 25+
+([detekt#8714](https://github.com/detekt/detekt/issues/8714); fixed only in detekt 2, still alpha). A project can
+still build for JDK 25 with a Java toolchain; CI tests exactly that. On JDK 25 the plugin fails with the fix:
+`./gradlew updateDaemonJvm --jvm-version=21`.
 
 Framework notes:
 

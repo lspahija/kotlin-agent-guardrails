@@ -122,6 +122,9 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
 - **Spring dependency management** (`io.spring.dependency-management`) aligns every Kotlin artifact to the
   project's Kotlin version. The plugin undoes that for detekt and for the `archTest` classpath (0.1.3+), whose
   tools need their own Kotlin compiler; do not add workarounds for it.
+- **JDK 25:** detekt 1.23 cannot run while Gradle runs on JDK 25+. If the repo's Gradle runs on 25, pin the
+  Gradle JVM to 21 (`./gradlew updateDaemonJvm --jvm-version=21`, commit `gradle/gradle-daemon-jvm.properties`)
+  and keep building for 25 with `kotlin { jvmToolchain(25) }`. Set CI's `java-version` to include 21.
 - **Quarkus:** apply the plugin next to `id("io.quarkus")`; it works with the enforced Quarkus BOM, and coverage
   includes `@QuarkusTest` tests. Remove `quarkus-jacoco` and any JaCoCo setup: Kover measures coverage, and two
   coverage agents on one test JVM are redundant and can skew each other. The starter architecture test already

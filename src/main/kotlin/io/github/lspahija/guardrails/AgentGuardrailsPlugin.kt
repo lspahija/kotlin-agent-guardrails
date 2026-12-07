@@ -8,8 +8,11 @@ import io.gitlab.arturbosch.detekt.DetektPlugin
 import io.gitlab.arturbosch.detekt.extensions.DetektExtension
 import io.gitlab.arturbosch.detekt.getSupportedKotlinVersion
 import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
+import org.gradle.api.Action
+import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.Task
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.SourceDirectorySet
 import org.gradle.api.plugins.jvm.JvmTestSuite
@@ -120,18 +123,21 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         }
 
         project.tasks.named("test") { mustRunAfter("detekt") }
+        project.tasks.withType(Detekt::class.java).configureEach { doFirst(FailOnUnsupportedGradleJdk) }
         project.afterEvaluate {
-            project.tasks.withType(Detekt::class.java).configureEach { jvmTarget = detektSupportedJvmTarget(jvmTarget) }
+            project.tasks.withType(Detekt::class.java).configureEach { capJvmTarget(this) }
         }
     }
 
     /**
      * detekt derives --jvm-target from the Java toolchain, but its embedded Kotlin compiler rejects targets
-     * newer than 22, so on JDK 23+ every detekt task would fail. detekt only uses the target for type
-     * resolution, so capping it changes no findings.
+     * newer than 22, so a project building for JDK 23+ would fail every detekt task. detekt only uses the
+     * target for type resolution, so capping it changes no findings. Tasks without a target are left alone.
      */
-    private fun detektSupportedJvmTarget(target: String): String =
-        if ((target.toIntOrNull() ?: 0) > MAX_DETEKT_JVM_TARGET) MAX_DETEKT_JVM_TARGET.toString() else target
+    private fun capJvmTarget(task: Detekt) {
+        val target = runCatching { task.jvmTarget }.getOrNull() ?: return
+        if ((target.toIntOrNull() ?: 0) > MAX_DETEKT_JVM_TARGET) task.jvmTarget = MAX_DETEKT_JVM_TARGET.toString()
+    }
 
     /**
      * Every source set's Kotlin and Java directories, so source sets other plugins add (Quarkus's
@@ -235,5 +241,25 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         const val DEFAULT_MIN_LINE_COVERAGE = 60
         const val DEFAULT_MAX_AGENTS_MD_LINES = 150
         const val DEFAULT_BASE_PACKAGE = "com.example"
+    }
+}
+
+/**
+ * detekt 1.23 runs inside the Gradle JVM, and its embedded Kotlin compiler cannot parse Java 25+ version
+ * strings (detekt/detekt#8714; fixed only in detekt 2). Fail with the fix instead of a bare version string.
+ */
+internal object FailOnUnsupportedGradleJdk : Action<Task> {
+    private const val MAX_GRADLE_JDK = 24
+
+    override fun execute(task: Task) {
+        val jdk = Runtime.version().feature()
+        if (jdk > MAX_GRADLE_JDK) {
+            throw GradleException(
+                "agent-guardrails: detekt 1.23 cannot run while Gradle runs on JDK $jdk (it fails to parse Java " +
+                    "25+ versions). Fix: run Gradle on JDK 21 with `./gradlew updateDaemonJvm --jvm-version=21`, " +
+                    "which writes gradle/gradle-daemon-jvm.properties. The project can still build for JDK $jdk " +
+                    "with `kotlin { jvmToolchain($jdk) }`.",
+            )
+        }
     }
 }

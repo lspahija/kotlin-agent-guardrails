@@ -5,6 +5,7 @@ import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -60,22 +61,7 @@ class AgentGuardrailsPluginFunctionalTest {
     @Test
     fun `init bootstraps a project that passes agentCheck`() {
         writeGreeter()
-        write(
-            "src/test/kotlin/com/acme/domain/GreeterTest.kt",
-            """
-            package com.acme.domain
-
-            import kotlin.test.Test
-            import kotlin.test.assertEquals
-
-            class GreeterTest {
-                @Test
-                fun `greets by name`() {
-                    assertEquals("Hello, Ada", Greeter("Ada").greet())
-                }
-            }
-            """,
-        )
+        writeGreeterTest()
 
         run("agentGuardrailsInit")
         listOf(
@@ -358,6 +344,33 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
+    fun `a project building for JDK 25 with a toolchain passes agentCheck while Gradle runs on an older JDK`() {
+        val jdk25 = System.getenv(JDK_25_ENV)
+        assumeTrue(jdk25 != null && Runtime.version().feature() < JDK_25, "needs $JDK_25_ENV and Gradle on JDK < 25")
+        File(projectDir, "build.gradle.kts").appendText("\nkotlin {\n    jvmToolchain(25)\n}\n")
+        writeGreeter()
+        writeGreeterTest()
+        run("agentGuardrailsInit")
+
+        val result = run("agentCheck", "-Porg.gradle.java.installations.fromEnv=$JDK_25_ENV")
+        listOf(":detekt", ":test", ":archTest", ":koverVerify").forEach { task ->
+            assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
+        }
+    }
+
+    @Test
+    fun `detekt names the fix when Gradle runs on JDK 25`() {
+        assumeTrue(Runtime.version().feature() >= JDK_25, "only meaningful when Gradle runs on JDK 25+")
+        writeGreeter()
+
+        val output = runAndFail("detekt").output
+        assertTrue(
+            output.contains("updateDaemonJvm --jvm-version=21"),
+            "detekt on JDK 25 must fail with the fix, not a bare version string:\n${output.relevantTail(OUTPUT_TAIL)}",
+        )
+    }
+
+    @Test
     fun `agentsMdCheck rejects a missing or bloated AGENTS file`() {
         assertTrue(runAndFail("agentsMdCheck").output.contains("AGENTS.md is missing"))
 
@@ -458,6 +471,23 @@ class AgentGuardrailsPluginFunctionalTest {
         )
     }
 
+    private fun writeGreeterTest() = write(
+        "src/test/kotlin/com/acme/domain/GreeterTest.kt",
+        """
+        package com.acme.domain
+
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+
+        class GreeterTest {
+            @Test
+            fun `greets by name`() {
+                assertEquals("Hello, Ada", Greeter("Ada").greet())
+            }
+        }
+        """,
+    )
+
     private fun writeGreetingStore() = write(
         "src/main/kotlin/com/acme/adapters/GreetingStore.kt",
         """
@@ -494,6 +524,8 @@ class AgentGuardrailsPluginFunctionalTest {
             if (major.toInt() == 3 && minor.toInt() < 31) "quarkus-junit5" else "quarkus-junit"
         }
         const val OUTPUT_TAIL = 6000
+        const val JDK_25 = 25
+        const val JDK_25_ENV = "JAVA_HOME_25_X64"
         const val ALIGNED_KOTLIN = "1.9.25"
     }
 }
