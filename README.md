@@ -144,9 +144,17 @@ mirror, point `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` at
 ## Requirements
 
 JDK 17+ and a Kotlin JVM project built with Gradle, with the Gradle wrapper committed (Konsist finds the
-project root by `gradlew`). Tested on Gradle 8.14 and 9.x, and Kotlin 2.1 to 2.5. Built on detekt 1.23.8,
-Konsist 0.17.3 and Kover 0.9.11. Works alongside Spring dependency management, which otherwise aligns detekt's
-and Konsist's Kotlin compilers to the project's version.
+project root by `gradlew`). Maven is not supported. CI tests the oldest and newest supported versions together:
+Gradle 8.14.3 with Kotlin 2.1.21, JDK 17 and Quarkus 3.20 LTS, and Gradle 9.9.3 with Kotlin 2.5.0, JDK 25 and
+Quarkus 4.0. Built on detekt 1.23.8, Konsist 0.18.1 and Kover 0.9.11.
+
+Framework notes:
+
+- **Spring Boot:** works alongside Spring dependency management, which otherwise aligns detekt's and Konsist's
+  Kotlin compilers to the project's version.
+- **Quarkus:** works with the enforced Quarkus BOM. Coverage includes `@QuarkusTest` tests, detekt checks the
+  `integrationTest` and `native-test` source sets, and the architecture test keeps Quarkus, CDI, JAX-RS,
+  MicroProfile, SmallRye and Vert.x out of domain code.
 
 ## Publishing
 

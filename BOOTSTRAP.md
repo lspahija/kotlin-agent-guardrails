@@ -122,8 +122,13 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
 - **Spring dependency management** (`io.spring.dependency-management`) aligns every Kotlin artifact to the
   project's Kotlin version. The plugin undoes that for detekt and for the `archTest` classpath (0.1.3+), whose
   tools need their own Kotlin compiler; do not add workarounds for it.
+- **Quarkus:** apply the plugin next to `id("io.quarkus")`; it works with the enforced Quarkus BOM, and coverage
+  includes `@QuarkusTest` tests. Remove `quarkus-jacoco` and any JaCoCo setup: Kover measures coverage, and two
+  coverage agents on one test JVM are redundant and can skew each other. The starter architecture test already
+  keeps Quarkus, CDI, JAX-RS, MicroProfile, SmallRye and Vert.x out of `domain`; for a Quarkus app the common
+  layering is `domain` (plain Kotlin), with resources, repositories and CDI beans outside it.
 - **Newer tool versions:** to use a newer Kover, or a newer detekt 1.23.x patch, than the plugin brings, declare
-  it next to the plugin, e.g. `id("org.jetbrains.kotlinx.kover") version "0.9.11"`, with a comment saying why.
+  it next to the plugin, e.g. `id("org.jetbrains.kotlinx.kover") version "<newer>"`, with a comment saying why.
   List it in the report so it can be removed once the plugin catches up.
 - **Existing ktlint/Spotless:** the plugin formats with ktlint through detekt. Keep only one formatter; if you
   keep the repo's, tell the human the two may disagree. When you drop the repo's ktlint plugin, keep
@@ -165,7 +170,8 @@ For an existing repo, merge instead of duplicating:
   and add `./gradlew detekt` to its pre-commit stage and `./gradlew agentCheck` to its pre-push stage.
 - **CI existed:** if the repo already has a build workflow, run `agentCheck` there and delete the generated
   workflow, or keep the generated one. Prefer one invocation (`./gradlew build agentCheck`) over a second step,
-  so Gradle configures once. Either way make sure checkout fetches submodules (2b).
+  so Gradle configures once. Either way make sure checkout fetches submodules (2b). The generated workflow
+  sets up JDK 17; change `java-version` to the JDK the repo builds with (21+ for Quarkus 4).
 
 ## 4. Get to green without weakening anything
 
