@@ -27,7 +27,8 @@ class ArchitectureTest {
 
     @Test
     fun `domain code imports no frameworks or adapters`() {
-        val domainFiles = productionFiles.filter { file -> isUnder(file.packagee?.name, DOMAIN_PACKAGE) }
+        val domainFiles = productionFiles
+            .filter { file -> isUnder(file.packagee?.name, DOMAIN_PACKAGE) }
         assumeTrue(domainFiles.isNotEmpty(), NO_DOMAIN_YET)
         val violations = domainFiles
             .filterNot { file -> isGrandfathered(file.path) }
@@ -41,7 +42,11 @@ class ArchitectureTest {
 
     private fun isForbiddenInDomain(importName: String): Boolean =
         FORBIDDEN_LAYERS.any { layer -> isUnder(importName, layer) } ||
-            (!isUnder(importName, BASE_PACKAGE) && FORBIDDEN_FRAMEWORKS.any { prefix -> isUnder(importName, prefix) })
+            isForbiddenFramework(importName)
+
+    private fun isForbiddenFramework(importName: String): Boolean =
+        !isUnder(importName, BASE_PACKAGE) &&
+            FORBIDDEN_FRAMEWORKS.any { framework -> isUnder(importName, framework) }
 
     private fun isGrandfathered(path: String): Boolean =
         GRANDFATHERED.any { suffix -> File(path).invariantSeparatorsPath.endsWith(suffix) }
@@ -70,7 +75,7 @@ class ArchitectureTest {
             "$BASE_PACKAGE.api",
         )
 
-        /** Checked only for imports outside BASE_PACKAGE, so a base package under one of these still works. */
+        /** Ignored for imports under BASE_PACKAGE, so a base package inside one of these works. */
         val FORBIDDEN_FRAMEWORKS = listOf(
             "org.springframework",
             "io.ktor",
@@ -83,9 +88,9 @@ class ArchitectureTest {
         const val STRAY_FIX = "Production code must live under $BASE_PACKAGE so ownership " +
             "and layering stay obvious. Fix: move these files into a package under $BASE_PACKAGE:"
 
-        const val NO_DOMAIN_YET = "No code under $DOMAIN_PACKAGE yet, so the domain rule checks nothing. " +
-            "Fix: put framework-free business logic in $DOMAIN_PACKAGE, or rewrite this test for the " +
-            "repo's real layering (for example package by feature) so it guards something."
+        const val NO_DOMAIN_YET = "No code under $DOMAIN_PACKAGE yet, so this checks nothing. " +
+            "Fix: put framework-free business logic in $DOMAIN_PACKAGE, or rewrite this " +
+            "test for the repo's real layering (package by feature, say) so it guards something."
 
         const val DOMAIN_FIX = "Domain code must stay framework-free so it is easy to test " +
             "and reason about. Fix: move this logic into $BASE_PACKAGE.adapters, or declare " +
