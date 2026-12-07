@@ -7,11 +7,13 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 
 /**
  * Keeps AGENTS.md present and short. Agents read it on every task, so it should be a map of commands
  * and rules, not a manual. Rules that matter belong in checks, which this file only points to.
  */
+@DisableCachingByDefault(because = "Counts the lines of one file and produces no output.")
 abstract class AgentsMdCheck : DefaultTask() {
     @get:Internal
     abstract val agentsMd: RegularFileProperty

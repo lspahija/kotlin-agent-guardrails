@@ -9,6 +9,7 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
+import org.gradle.work.DisableCachingByDefault
 import java.io.File
 import javax.inject.Inject
 
@@ -16,6 +17,7 @@ import javax.inject.Inject
  * Bootstraps the agent-facing files of a repository. Existing files are never overwritten,
  * so it is safe to re-run after a plugin upgrade to pick up only the files you do not have yet.
  */
+@DisableCachingByDefault(because = "Writes into the source tree and never overwrites existing files.")
 abstract class AgentGuardrailsInit @Inject constructor(
     private val execOperations: ExecOperations,
 ) : DefaultTask() {

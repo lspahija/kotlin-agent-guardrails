@@ -2,7 +2,7 @@ plugins {
     id("org.jetbrains.kotlin.jvm")
 }
 
-val detektVersion: String by project
+val detektVersion = providers.gradleProperty("detektVersion").get()
 
 kotlin {
     jvmToolchain(17)

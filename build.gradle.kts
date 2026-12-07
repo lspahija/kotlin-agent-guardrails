@@ -5,25 +5,25 @@ plugins {
     id("com.gradle.plugin-publish") version "2.2.1"
 }
 
-val detektVersion: String by project
-val konsistVersion: String by project
-val koverVersion: String by project
-val testGradleVersion: String by project
-val testKotlinVersion: String by project
-val testJavaVersion: String by project
-val testQuarkusVersion: String by project
+val detektVersion = providers.gradleProperty("detektVersion").get()
+val konsistVersion = providers.gradleProperty("konsistVersion").get()
+val koverVersion = providers.gradleProperty("koverVersion").get()
+val testGradleVersion = providers.gradleProperty("testGradleVersion").get()
+val testKotlinVersion = providers.gradleProperty("testKotlinVersion").get()
+val testJavaVersion = providers.gradleProperty("testJavaVersion").get()
+val testQuarkusVersion = providers.gradleProperty("testQuarkusVersion").get()
 
 kotlin {
     jvmToolchain(17)
 }
 
-val bundledRules: Configuration by configurations.creating {
+val bundledRules: Configuration = configurations.create("bundledRules") {
     isCanBeConsumed = false
     isCanBeResolved = true
     isTransitive = false
 }
 
-val kotlinPluginForFunctionalTests: Configuration by configurations.creating {
+val kotlinPluginForFunctionalTests: Configuration = configurations.create("kotlinPluginForFunctionalTests") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }

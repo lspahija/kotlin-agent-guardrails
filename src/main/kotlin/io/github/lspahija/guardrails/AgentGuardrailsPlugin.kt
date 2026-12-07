@@ -120,7 +120,18 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         }
 
         project.tasks.named("test") { mustRunAfter("detekt") }
+        project.afterEvaluate {
+            project.tasks.withType(Detekt::class.java).configureEach { jvmTarget = detektSupportedJvmTarget(jvmTarget) }
+        }
     }
+
+    /**
+     * detekt derives --jvm-target from the Java toolchain, but its embedded Kotlin compiler rejects targets
+     * newer than 22, so on JDK 23+ every detekt task would fail. detekt only uses the target for type
+     * resolution, so capping it changes no findings.
+     */
+    private fun detektSupportedJvmTarget(target: String): String =
+        if ((target.toIntOrNull() ?: 0) > MAX_DETEKT_JVM_TARGET) MAX_DETEKT_JVM_TARGET.toString() else target
 
     /**
      * Every source set's Kotlin and Java directories, so source sets other plugins add (Quarkus's
@@ -220,6 +231,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         const val DETEKT_OVERRIDES = "config/detekt/detekt.yml"
         const val ARCH_TEST = "archTest"
         const val KOTLIN_GROUP = "org.jetbrains.kotlin"
+        const val MAX_DETEKT_JVM_TARGET = 22
         const val DEFAULT_MIN_LINE_COVERAGE = 60
         const val DEFAULT_MAX_AGENTS_MD_LINES = 150
         const val DEFAULT_BASE_PACKAGE = "com.example"

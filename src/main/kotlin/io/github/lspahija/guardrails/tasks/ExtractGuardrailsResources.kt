@@ -5,12 +5,14 @@ import org.gradle.api.GradleException
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 import java.io.File
 
 /**
  * Copies the bundled detekt rules jar and default config out of the plugin jar so detekt can use them.
  * Always runs (it is a cheap copy) so a plugin upgrade is picked up without a clean build.
  */
+@DisableCachingByDefault(because = "Copies two files out of the plugin jar; a cache lookup costs more.")
 abstract class ExtractGuardrailsResources : DefaultTask() {
     @get:OutputFile
     abstract val rulesJar: RegularFileProperty
