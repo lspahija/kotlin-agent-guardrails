@@ -459,7 +459,18 @@ class AgentGuardrailsPluginFunctionalTest {
             }
             """,
         )
-        File(projectDir, "build.gradle.kts").appendText("\nagentGuardrails {\n    minLineCoverage.set(90)\n}\n")
+        File(projectDir, "build.gradle.kts").appendText(
+            """
+
+            agentGuardrails {
+                minLineCoverage.set(90)
+            }
+
+            dependencies {
+                "archTestImplementation"(sourceSets.main.get().output)
+            }
+            """.trimIndent(),
+        )
 
         val output = runAndFail("archTest", "koverVerify").output
         assertTrue(
@@ -494,6 +505,21 @@ class AgentGuardrailsPluginFunctionalTest {
         assumeTrue(kotlinTargetsJdk25, "Kotlin $kotlinVersion cannot compile for JVM 25 (needs 2.3+)")
         writeQuarkusApp()
         File(projectDir, "build.gradle.kts").appendText("\nkotlin {\n    jvmToolchain(25)\n}\n")
+        write(
+            "src/main/kotlin/com/acme/application/PricingConfig.kt",
+            """
+            package com.acme.application
+
+            import io.smallrye.config.ConfigMapping
+
+            /** Quarkus loads config mappings while it builds, so the build workers must run on JDK 25. */
+            @ConfigMapping(prefix = "pricing")
+            interface PricingConfig {
+                fun currency(): String
+            }
+            """,
+        )
+        write("src/main/resources/application.properties", "pricing.currency=EUR")
         run("agentGuardrailsInit")
 
         val result = run("agentCheck", "quarkusBuild", "-Porg.gradle.java.installations.fromEnv=$JDK_25_ENV")
