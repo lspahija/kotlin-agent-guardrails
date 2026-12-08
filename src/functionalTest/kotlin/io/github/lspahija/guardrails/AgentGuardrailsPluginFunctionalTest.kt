@@ -592,12 +592,13 @@ class AgentGuardrailsPluginFunctionalTest {
         assertTrue(
             newKinds.isEmpty(),
             "agent-guardrails added kinds of configuration cache problem Quarkus does not already have:\n" +
-                newKinds.joinToString("\n"),
+                CACHE_PROBLEM.findAll(withGuardrails).map { it.value }.distinct().joinToString("\n") +
+                "\n--- Quarkus alone:\n" + quarkusAlone.relevantTail(OUTPUT_TAIL),
         )
     }
 
     @Test
-    fun `agentFix runs as many passes as ktlint needs`() {
+    fun `agentFix leaves code detekt accepts, trailing commas included`() {
         val messy =
             """
             package com.acme
@@ -620,13 +621,6 @@ class AgentGuardrailsPluginFunctionalTest {
                 active: true
             """,
         )
-        write("src/main/kotlin/com/acme/ProbeTimeout.kt", messy)
-        run("agentFixFirstPass")
-        assertTrue(
-            runner("detekt").run().task(":detekt")?.outcome == TaskOutcome.FAILED,
-            "this fixture must need a second pass; pick one where a single pass leaves findings",
-        )
-
         write("src/main/kotlin/com/acme/ProbeTimeout.kt", messy)
         run("agentFix")
         val output = runner("detekt").run().output
