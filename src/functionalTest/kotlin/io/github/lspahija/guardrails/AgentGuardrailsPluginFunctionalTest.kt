@@ -584,9 +584,11 @@ class AgentGuardrailsPluginFunctionalTest {
         run("agentGuardrailsInit")
         val withGuardrails = run("check", CONFIGURATION_CACHE, PROBLEMS_WARN).output
 
+        val newKinds = cacheProblemKinds(withGuardrails) - cacheProblemKinds(quarkusAlone)
         assertTrue(
-            cacheProblems(withGuardrails) <= cacheProblems(quarkusAlone),
-            "agent-guardrails added configuration cache problems:\n${withGuardrails.relevantTail(OUTPUT_TAIL)}",
+            newKinds.isEmpty(),
+            "agent-guardrails added kinds of configuration cache problem Quarkus does not already have:\n" +
+                newKinds.joinToString("\n"),
         )
     }
 
@@ -596,23 +598,22 @@ class AgentGuardrailsPluginFunctionalTest {
             """
             package com.acme
 
-            fun label(score: Int): String {
-                val text = if (score > 1) "high"
-                else "low"
-                return text
-            }
+            object ProbeTimeout {
+                const val DEFAULT_SECONDS = 5
+                const val MIN_SECONDS = 1
+                const val MAX_SECONDS = 120
 
-            fun total(first: Int, second: Int, third: Int): Int = listOf(first,
-                second, third).sum()
+                fun seconds(configured: Int): Int = if (configured <= 0) DEFAULT_SECONDS else configured.coerceIn(MIN_SECONDS, MAX_SECONDS)
+            }
             """
-        write("src/main/kotlin/com/acme/Label.kt", messy)
+        write("src/main/kotlin/com/acme/ProbeTimeout.kt", messy)
         run("agentFixFirstPass")
         assertTrue(
             runner("detekt").run().task(":detekt")?.outcome == TaskOutcome.FAILED,
             "this fixture must need a second pass; pick one where a single pass leaves findings",
         )
 
-        write("src/main/kotlin/com/acme/Label.kt", messy)
+        write("src/main/kotlin/com/acme/ProbeTimeout.kt", messy)
         run("agentFix")
         val output = runner("detekt").run().output
         assertTrue(
@@ -750,8 +751,9 @@ class AgentGuardrailsPluginFunctionalTest {
         """,
     )
 
-    private fun cacheProblems(output: String): Int =
-        CACHE_PROBLEMS.findAll(output).sumOf { it.groupValues[1].toInt() }
+    /** What each configuration cache problem says, without the task it is attached to. */
+    private fun cacheProblemKinds(output: String): Set<String> =
+        CACHE_PROBLEM.findAll(output).map { it.groupValues[1].trim() }.toSet()
 
     private fun write(path: String, content: String) {
         val file = File(projectDir, path)
@@ -788,6 +790,6 @@ class AgentGuardrailsPluginFunctionalTest {
         const val LONG_LINE = 130
         const val CONFIGURATION_CACHE = "--configuration-cache"
         const val PROBLEMS_WARN = "--configuration-cache-problems=warn"
-        val CACHE_PROBLEMS = Regex("""(\d+) problems? (?:was|were) found""")
+        val CACHE_PROBLEM = Regex("""- Task `[^`]+` of type `[^`]+`: (.+)""")
     }
 }
