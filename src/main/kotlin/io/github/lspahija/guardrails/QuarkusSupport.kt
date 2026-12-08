@@ -16,14 +16,13 @@ internal object QuarkusSupport {
     private const val TEST_HEAP = "2g"
     private const val LOG_MANAGER_PROPERTY = "java.util.logging.manager"
 
+    /** Configures tasks lazily, so tasks Quarkus registers but the build never runs (testNative) stay unrealized. */
     fun configure(project: Project) {
         forkQuarkusOnToolchain(project)
         project.afterEvaluate {
             project.tasks.withType(Test::class.java).configureEach {
                 if (maxHeapSize == null) maxHeapSize = TEST_HEAP
-            }
-            project.tasks.matching { it.name == ARCH_TEST }.withType(Test::class.java).configureEach {
-                systemProperties.remove(LOG_MANAGER_PROPERTY)
+                if (name == ARCH_TEST) systemProperties.remove(LOG_MANAGER_PROPERTY)
             }
         }
     }

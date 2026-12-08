@@ -84,7 +84,7 @@ class AgentGuardrailsPluginFunctionalTest {
             "the CI workflow must check out submodules, or repos consuming the plugin via a submodule fail",
         )
         assertTrue(
-            workflow.contains("java-version: |\n            17\n") && !workflow.contains("fromEnv"),
+            workflow.contains("java-version: |\n            17\n") && !workflow.contains("-Porg.gradle.java.installations"),
             "without toolchains, CI needs only the default JDK:\n$workflow",
         )
 

@@ -248,6 +248,9 @@ class AgentGuardrailsPlugin : Plugin<Project> {
                 instrumentation {
                     disabledForTestTasks.add(ARCH_TEST)
                 }
+                sources {
+                    excludedSourceSets.add(ARCH_TEST)
+                }
             }
         }
         project.afterEvaluate {
