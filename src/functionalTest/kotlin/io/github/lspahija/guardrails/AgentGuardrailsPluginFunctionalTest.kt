@@ -582,7 +582,12 @@ class AgentGuardrailsPluginFunctionalTest {
             withPlugin.replace("    id(\"io.github.lspahija.agent-guardrails\")\n", "")
                 .replace(Regex("agentGuardrails \\{[^}]*}"), ""),
         )
-        val quarkusAlone = run("check", CONFIGURATION_CACHE, PROBLEMS_WARN).output
+        val alone = runner("check", CONFIGURATION_CACHE, PROBLEMS_WARN).run()
+        assumeTrue(
+            alone.task(":test")?.outcome == TaskOutcome.SUCCESS,
+            "Quarkus $quarkusVersion itself fails under the configuration cache",
+        )
+        val quarkusAlone = alone.output
 
         buildFile.writeText(withPlugin)
         run("agentGuardrailsInit")
