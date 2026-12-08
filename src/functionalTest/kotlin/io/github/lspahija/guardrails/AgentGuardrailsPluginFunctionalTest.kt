@@ -341,6 +341,10 @@ class AgentGuardrailsPluginFunctionalTest {
             assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
         }
         assertTrue(
+            result.task(":quarkusBuild") == null,
+            "agentCheck must not package the app: coverage needs only the JVM tests, not testNative or quarkusIntTest",
+        )
+        assertTrue(
             !result.output.contains("ClassNotFoundException: org.jboss.logmanager.LogManager"),
             "archTest must not inherit Quarkus's JBoss log manager, which is not on its classpath:\n" +
                 result.output.relevantTail(OUTPUT_TAIL),
@@ -606,6 +610,16 @@ class AgentGuardrailsPluginFunctionalTest {
                 fun seconds(configured: Int): Int = if (configured <= 0) DEFAULT_SECONDS else configured.coerceIn(MIN_SECONDS, MAX_SECONDS)
             }
             """
+        write(
+            "config/detekt/detekt.yml",
+            """
+            formatting:
+              TrailingCommaOnCallSite:
+                active: true
+              TrailingCommaOnDeclarationSite:
+                active: true
+            """,
+        )
         write("src/main/kotlin/com/acme/ProbeTimeout.kt", messy)
         run("agentFixFirstPass")
         assertTrue(
