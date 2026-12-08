@@ -1,5 +1,6 @@
 package io.github.lspahija.guardrails
 
+import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 import org.gradle.api.Action
 import org.gradle.api.Project
 import org.gradle.api.plugins.JavaPluginExtension
@@ -16,13 +17,34 @@ internal object QuarkusSupport {
     private const val TEST_HEAP = "2g"
     private const val LOG_MANAGER_PROPERTY = "java.util.logging.manager"
 
+    /** Quarkus test tasks that run the packaged app; each depends on quarkusBuild. */
+    private val PACKAGED_APP_TESTS = listOf("testNative", "quarkusIntTest")
+
     /** Configures tasks lazily, so tasks Quarkus registers but the build never runs (testNative) stay unrealized. */
     fun configure(project: Project) {
         forkQuarkusOnToolchain(project)
+        keepPackagedAppTestsOutOfCoverage(project)
         project.afterEvaluate {
             project.tasks.withType(Test::class.java).configureEach {
                 if (maxHeapSize == null) maxHeapSize = TEST_HEAP
                 if (name == ARCH_TEST) systemProperties.remove(LOG_MANAGER_PROPERTY)
+            }
+        }
+    }
+
+    /**
+     * Kover's reports depend on every instrumented test task, so koverVerify, and with it agentCheck, would
+     * package the app (quarkusBuild) for testNative and quarkusIntTest. Those test a separate process that Kover
+     * cannot measure anyway.
+     */
+    private fun keepPackagedAppTestsOutOfCoverage(project: Project) {
+        project.pluginManager.withPlugin("org.jetbrains.kotlinx.kover") {
+            project.extensions.configure(KoverProjectExtension::class.java) {
+                currentProject {
+                    instrumentation {
+                        disabledForTestTasks.addAll(PACKAGED_APP_TESTS)
+                    }
+                }
             }
         }
     }
