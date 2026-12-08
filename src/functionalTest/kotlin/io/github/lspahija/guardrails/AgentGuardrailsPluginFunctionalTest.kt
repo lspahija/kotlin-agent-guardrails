@@ -341,6 +341,10 @@ class AgentGuardrailsPluginFunctionalTest {
             assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
         }
         assertTrue(
+            result.task(":quarkusBuild") == null,
+            "agentCheck must not package the app: coverage needs only the JVM tests, not testNative or quarkusIntTest",
+        )
+        assertTrue(
             !result.output.contains("ClassNotFoundException: org.jboss.logmanager.LogManager"),
             "archTest must not inherit Quarkus's JBoss log manager, which is not on its classpath:\n" +
                 result.output.relevantTail(OUTPUT_TAIL),
@@ -555,6 +559,83 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
+    fun `every guardrail task works with the configuration cache`() {
+        writeGreeter()
+        writeGreeterTest()
+
+        run("agentGuardrailsInit", CONFIGURATION_CACHE)
+        run("agentCheck", CONFIGURATION_CACHE)
+        val reused = run("agentCheck", CONFIGURATION_CACHE)
+        assertTrue(
+            reused.output.contains("Configuration cache entry reused"),
+            "a second agentCheck must reuse the configuration cache:\n${reused.output.relevantTail(OUTPUT_TAIL)}",
+        )
+        run("agentFix", "detektBaseline", CONFIGURATION_CACHE)
+    }
+
+    @Test
+    fun `the plugin adds no configuration cache problems to a Quarkus app`() {
+        writeQuarkusApp()
+        val buildFile = File(projectDir, "build.gradle.kts")
+        val withPlugin = buildFile.readText()
+        buildFile.writeText(
+            withPlugin.replace("    id(\"io.github.lspahija.agent-guardrails\")\n", "")
+                .replace(Regex("agentGuardrails \\{[^}]*}"), ""),
+        )
+        val alone = runner("check", CONFIGURATION_CACHE, PROBLEMS_WARN).run()
+        assumeTrue(
+            alone.task(":test")?.outcome == TaskOutcome.SUCCESS,
+            "Quarkus $quarkusVersion itself fails under the configuration cache",
+        )
+        val quarkusAlone = alone.output
+
+        buildFile.writeText(withPlugin)
+        run("agentGuardrailsInit")
+        val withGuardrails = run("check", CONFIGURATION_CACHE, PROBLEMS_WARN).output
+
+        val newKinds = cacheProblemKinds(withGuardrails) - cacheProblemKinds(quarkusAlone)
+        assertTrue(
+            newKinds.isEmpty(),
+            "agent-guardrails added kinds of configuration cache problem Quarkus does not already have:\n" +
+                CACHE_PROBLEM.findAll(withGuardrails).map { it.value }.distinct().joinToString("\n") +
+                "\n--- Quarkus alone:\n" + quarkusAlone.relevantTail(OUTPUT_TAIL),
+        )
+    }
+
+    @Test
+    fun `agentFix leaves code detekt accepts, trailing commas included`() {
+        val messy =
+            """
+            package com.acme
+
+            object ProbeTimeout {
+                const val DEFAULT_SECONDS = 5
+                const val MIN_SECONDS = 1
+                const val MAX_SECONDS = 120
+
+                fun seconds(configured: Int): Int = if (configured <= 0) DEFAULT_SECONDS else configured.coerceIn(MIN_SECONDS, MAX_SECONDS)
+            }
+            """
+        write(
+            "config/detekt/detekt.yml",
+            """
+            formatting:
+              TrailingCommaOnCallSite:
+                active: true
+              TrailingCommaOnDeclarationSite:
+                active: true
+            """,
+        )
+        write("src/main/kotlin/com/acme/ProbeTimeout.kt", messy)
+        run("agentFix")
+        val output = runner("detekt").run().output
+        assertTrue(
+            !output.contains("BUILD FAILED"),
+            "agentFix must leave nothing for detekt to report:\n${output.relevantTail(OUTPUT_TAIL)}",
+        )
+    }
+
+    @Test
     fun `agentsMdCheck rejects a missing or bloated AGENTS file`() {
         assertTrue(runAndFail("agentsMdCheck").output.contains("AGENTS.md is missing"))
 
@@ -683,6 +764,10 @@ class AgentGuardrailsPluginFunctionalTest {
         """,
     )
 
+    /** What each configuration cache problem says, without the task it is attached to. */
+    private fun cacheProblemKinds(output: String): Set<String> =
+        CACHE_PROBLEM.findAll(output).map { it.groupValues[1].trim() }.toSet()
+
     private fun write(path: String, content: String) {
         val file = File(projectDir, path)
         file.parentFile.mkdirs()
@@ -716,5 +801,8 @@ class AgentGuardrailsPluginFunctionalTest {
         const val JDK_25_ENV = "JAVA_HOME_25_X64"
         const val ALIGNED_KOTLIN = "1.9.25"
         const val LONG_LINE = 130
+        const val CONFIGURATION_CACHE = "--configuration-cache"
+        const val PROBLEMS_WARN = "--configuration-cache-problems=warn"
+        val CACHE_PROBLEM = Regex("""- Task `[^`]+` of type `[^`]+`: (.+)""")
     }
 }

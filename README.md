@@ -65,7 +65,7 @@ In each Kotlin module's `build.gradle.kts`:
 ```kotlin
 plugins {
     kotlin("jvm") version "2.1.21"
-    id("io.github.lspahija.agent-guardrails") version "0.1.5"
+    id("io.github.lspahija.agent-guardrails") version "0.1.6"
 }
 
 group = "com.acme.shop"
@@ -153,6 +153,9 @@ Gradle itself must run on JDK 17 to 24: detekt 1.23 runs inside Gradle and canno
 still build for JDK 25 with a Java toolchain; CI tests exactly that. On JDK 25 the plugin fails with the fix:
 `./gradlew updateDaemonJvm --jvm-version=21`.
 
+Every task works with Gradle's configuration cache (`--configuration-cache`, or
+`org.gradle.configuration-cache=true`), and CI checks that a second run reuses the cache.
+
 Framework notes:
 
 - **Spring Boot:** works alongside Spring dependency management, which otherwise aligns detekt's and Konsist's
@@ -161,7 +164,9 @@ Framework notes:
   `integrationTest` and `native-test` source sets, and the architecture test keeps Quarkus, CDI, JAX-RS,
   MicroProfile, SmallRye and Vert.x out of domain code. With a JDK 25 toolchain, Quarkus's build workers run on
   the toolchain while Gradle stays on 21. Test tasks get a 2 GB heap unless the build sets one, because
-  `@QuarkusTest` suites with Kover's agent outgrow Gradle's 512 MB default.
+  `@QuarkusTest` suites with Kover's agent outgrow Gradle's 512 MB default. `agentCheck` runs the JVM tests
+  only; it does not package the app for `testNative` or `quarkusIntTest`. The plugin adds no configuration cache
+  problems to a Quarkus app; Quarkus 3.20 itself cannot run its tests under the cache, newer versions can.
 
 ## Publishing
 
