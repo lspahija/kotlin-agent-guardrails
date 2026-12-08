@@ -490,6 +490,14 @@ class AgentGuardrailsPluginFunctionalTest {
             """,
         )
         run("detektBaseline")
+        write(
+            "src/main/kotlin/com/acme/Noisier.kt",
+            """
+            package com.acme
+
+            fun noisier() = println("hello")
+            """,
+        )
 
         val result = run("detekt", "detektBaseline")
         listOf(":detektBaseline", ":detekt").forEach { task ->
