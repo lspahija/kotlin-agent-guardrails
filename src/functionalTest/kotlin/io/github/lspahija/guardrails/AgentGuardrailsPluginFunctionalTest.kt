@@ -555,6 +555,73 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
+    fun `every guardrail task works with the configuration cache`() {
+        writeGreeter()
+        writeGreeterTest()
+
+        run("agentGuardrailsInit", CONFIGURATION_CACHE)
+        run("agentCheck", CONFIGURATION_CACHE)
+        val reused = run("agentCheck", CONFIGURATION_CACHE)
+        assertTrue(
+            reused.output.contains("Configuration cache entry reused"),
+            "a second agentCheck must reuse the configuration cache:\n${reused.output.relevantTail(OUTPUT_TAIL)}",
+        )
+        run("agentFix", "detektBaseline", CONFIGURATION_CACHE)
+    }
+
+    @Test
+    fun `the plugin adds no configuration cache problems to a Quarkus app`() {
+        writeQuarkusApp()
+        val buildFile = File(projectDir, "build.gradle.kts")
+        val withPlugin = buildFile.readText()
+        buildFile.writeText(
+            withPlugin.replace("    id(\"io.github.lspahija.agent-guardrails\")\n", "")
+                .replace(Regex("agentGuardrails \\{[^}]*}"), ""),
+        )
+        val quarkusAlone = run("check", CONFIGURATION_CACHE, PROBLEMS_WARN).output
+
+        buildFile.writeText(withPlugin)
+        run("agentGuardrailsInit")
+        val withGuardrails = run("check", CONFIGURATION_CACHE, PROBLEMS_WARN).output
+
+        assertTrue(
+            cacheProblems(withGuardrails) <= cacheProblems(quarkusAlone),
+            "agent-guardrails added configuration cache problems:\n${withGuardrails.relevantTail(OUTPUT_TAIL)}",
+        )
+    }
+
+    @Test
+    fun `agentFix runs as many passes as ktlint needs`() {
+        val messy =
+            """
+            package com.acme
+
+            fun label(score: Int): String {
+                val text = if (score > 1) "high"
+                else "low"
+                return text
+            }
+
+            fun total(first: Int, second: Int, third: Int): Int = listOf(first,
+                second, third).sum()
+            """
+        write("src/main/kotlin/com/acme/Label.kt", messy)
+        run("agentFixFirstPass")
+        assertTrue(
+            runner("detekt").run().task(":detekt")?.outcome == TaskOutcome.FAILED,
+            "this fixture must need a second pass; pick one where a single pass leaves findings",
+        )
+
+        write("src/main/kotlin/com/acme/Label.kt", messy)
+        run("agentFix")
+        val output = runner("detekt").run().output
+        assertTrue(
+            !output.contains("BUILD FAILED"),
+            "agentFix must leave nothing for detekt to report:\n${output.relevantTail(OUTPUT_TAIL)}",
+        )
+    }
+
+    @Test
     fun `agentsMdCheck rejects a missing or bloated AGENTS file`() {
         assertTrue(runAndFail("agentsMdCheck").output.contains("AGENTS.md is missing"))
 
@@ -683,6 +750,9 @@ class AgentGuardrailsPluginFunctionalTest {
         """,
     )
 
+    private fun cacheProblems(output: String): Int =
+        CACHE_PROBLEMS.findAll(output).sumOf { it.groupValues[1].toInt() }
+
     private fun write(path: String, content: String) {
         val file = File(projectDir, path)
         file.parentFile.mkdirs()
@@ -716,5 +786,8 @@ class AgentGuardrailsPluginFunctionalTest {
         const val JDK_25_ENV = "JAVA_HOME_25_X64"
         const val ALIGNED_KOTLIN = "1.9.25"
         const val LONG_LINE = 130
+        const val CONFIGURATION_CACHE = "--configuration-cache"
+        const val PROBLEMS_WARN = "--configuration-cache-problems=warn"
+        val CACHE_PROBLEMS = Regex("""(\d+) problems? (?:was|were) found""")
     }
 }
