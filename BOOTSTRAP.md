@@ -27,8 +27,11 @@ Rules you must follow throughout:
 Find out, and note for your final report:
 
 - Build: Gradle with Kotlin DSL (`build.gradle.kts`) or Groovy (`build.gradle`)? Is the wrapper (`gradlew`)
-  committed? Single module or multi-module (`include(...)` in settings)?
-- Kotlin: JVM (`kotlin("jvm")` / `org.jetbrains.kotlin.jvm`)? Which Kotlin version? Which JDK (17+ needed)?
+  committed? Single module or multi-module (`include(...)` in settings)? Are plugin versions in a version
+  catalog (`gradle/libs.versions.toml`)? In a multi-module build, which projects hold code, and which are only
+  containers (`include(":libs:core")` also creates an empty `:libs`)?
+- Kotlin: JVM (`kotlin("jvm")` / `org.jetbrains.kotlin.jvm`)? Which Kotlin version? Which JDK does it build for
+  (`jvmToolchain`, 17+ needed), and which JDK does Gradle itself run on (`gradle/gradle-daemon-jvm.properties`)?
 - Existing tooling: detekt, ktlint, Kover, Spotless, ArchUnit or Konsist already applied? Their versions?
 - Existing agent files: `AGENTS.md`, `CLAUDE.md`, `.cursor/rules`, `GEMINI.md`?
 - Git hooks: `.githooks/`, Husky, Lefthook, the pre-commit framework, or a custom `core.hooksPath`?
@@ -62,6 +65,10 @@ plugins {
     id("io.github.lspahija.agent-guardrails") version "<release>"
 }
 ```
+
+If the repo declares plugins in a version catalog, add it there instead
+(`agent-guardrails = { id = "io.github.lspahija.agent-guardrails", version = "<release>" }` under `[plugins]`)
+and apply it with `alias(libs.plugins.agent.guardrails)`.
 
 ### 2b. Not published yet
 
@@ -103,39 +110,79 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
 - **Groovy DSL:** `id 'io.github.lspahija.agent-guardrails' version '<release>'`, and
   `includeBuild 'build-logic/agent-guardrails'` in `settings.gradle`.
 - **Base package:** if `group` is not the package root you found in step 1, set it:
-  `agentGuardrails { basePackage.set("com.acme.billing") }`.
+  `agentGuardrails { basePackage.set("com.acme.billing") }`. In a multi-module build, setting it on the root
+  is enough (0.1.4+); a module whose code lives under a different package sets its own.
 - **Multi-module:** apply the plugin to the root project (it owns `agentsMdCheck` and `agentGuardrailsInit`)
   and to every Kotlin module. If the repo has a convention plugin in `build-logic`/`buildSrc`, apply it there.
   If the root configures modules in a `subprojects {}` or `allprojects {}` block, declare the plugin with its
   version in the root `plugins {}` block (no `apply false`) and add `apply(plugin = "io.github.lspahija.agent-guardrails")`
-  next to where that block applies Kotlin. Limit the block to the real Kotlin modules
-  (`configure(subprojects.filter { ... })`) once helper modules such as a rule module (step 5) exist.
+  next to where that block applies Kotlin. Make that block reach only the modules that hold Kotlin code, from
+  the start: `configure(subprojects.filter { it.file("src").isDirectory })` or an explicit list. `subprojects`
+  and a `startsWith(":backend")` filter also match container projects like `:libs` and `:backend` themselves,
+  which then get Kotlin, detekt and Kover with nothing to check; and helper modules such as a rule module
+  (step 5) must not get the plugin at all.
+- **Root project that applies Kotlin only for accessors:** if the root applies `kotlin("jvm")` but has no code
+  (often just so `kotlin {}` or `implementation(...)` work inside `subprojects {}`), the plugin treats the root
+  as a Kotlin module. Change it to `kotlin("jvm") apply false` and write the module configuration as
+  `extensions.configure<KotlinJvmProjectExtension> { ... }` and `"implementation"(...)`.
 - **Existing detekt or Kover:** the plugin applies detekt 1.23.x and Kover 0.9.x itself. Remove the repo's own
   `id("io.gitlab.arturbosch.detekt")` and `id("org.jetbrains.kotlinx.kover")` lines and their versions.
   Remove any `ignoreFailures = true`: it switches the checks off. Carry over only settings that are as strict
   or stricter than the plugin's, or that have a reason a reviewer would accept, into `config/detekt/detekt.yml`
-  (it is layered over the plugin defaults). Do not carry over legacy settings that loosen a rule (a longer
-  `MaxLineLength`, a disabled rule): baseline those findings in step 4 instead, and list what you dropped.
+  (it is layered over the plugin defaults). Do not carry over legacy settings that loosen a rule (a higher
+  complexity threshold, a disabled rule): baseline those findings in step 4 instead, and list what you dropped.
+  Formatting settings are the exception; see "Existing ktlint/Spotless" below.
   Move any custom detekt rule modules to `detektPlugins(...)`. Delete any block that pins the `detekt`
   configuration's Kotlin version (`getSupportedKotlinVersion()`): the plugin does that. If the repo is on
   detekt 2.x, stop and report.
 - **Spring dependency management** (`io.spring.dependency-management`) aligns every Kotlin artifact to the
   project's Kotlin version. The plugin undoes that for detekt and for the `archTest` classpath (0.1.3+), whose
   tools need their own Kotlin compiler; do not add workarounds for it.
-- **JDK 25:** detekt 1.23 cannot run while Gradle runs on JDK 25+. If the repo's Gradle runs on 25, pin the
-  Gradle JVM to 21 (`./gradlew updateDaemonJvm --jvm-version=21`, commit `gradle/gradle-daemon-jvm.properties`)
-  and keep building for 25 with `kotlin { jvmToolchain(25) }`. Set CI's `java-version` to include 21.
+- **JDK 25:** detekt 1.23 cannot run while Gradle runs on JDK 25+. If the repo's Gradle runs on 25, keep
+  building for 25 with `kotlin { jvmToolchain(25) }` and move Gradle itself to 21:
+  1. Add the toolchain resolver to `settings.gradle.kts`, so Gradle can download JDKs a machine lacks:
+     `plugins { id("org.gradle.toolchains.foojay-resolver-convention") version "<newest>" }`.
+  2. Run `./gradlew updateDaemonJvm --jvm-version=21` and commit `gradle/gradle-daemon-jvm.properties`. With
+     the resolver it also records download URLs, so a Docker image or CI action that only has JDK 25 (Mandrel
+     and GraalVM native-build images, say) fetches 21 by itself. Check that those builds still work.
+  3. In CI, install both JDKs and tell Gradle where they are; Gradle does not look in setup-java's install
+     directories by itself. For GitHub Actions: `java-version: |` with `25` then `21` on separate lines (the
+     last one becomes `JAVA_HOME`), and run Gradle with
+     `-Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64`.
+  4. Give a local rule module (step 5) `kotlin { jvmToolchain(21) }`, not 25: detekt loads its classes in
+     the Gradle JVM, which can't load classes compiled for 25.
+
+  Quarkus forks its build workers on Gradle's JVM; the plugin points them at the project's toolchain (0.1.4+).
+  On 0.1.3, set `quarkus { buildForkOptions { executable(...) }; codeGenForkOptions { executable(...) } }`
+  to the toolchain's `java`, or `quarkusBuild` fails with `UnsupportedClassVersionError`.
 - **Quarkus:** apply the plugin next to `id("io.quarkus")`; it works with the enforced Quarkus BOM, and coverage
   includes `@QuarkusTest` tests. Remove `quarkus-jacoco` and any JaCoCo setup: Kover measures coverage, and two
   coverage agents on one test JVM are redundant and can skew each other. The starter architecture test already
   keeps Quarkus, CDI, JAX-RS, MicroProfile, SmallRye and Vert.x out of `domain`; for a Quarkus app the common
-  layering is `domain` (plain Kotlin), with resources, repositories and CDI beans outside it.
+  layering is `domain` (plain Kotlin), with resources, repositories and CDI beans outside it. The plugin gives
+  Quarkus test tasks a 2 GB heap unless the build sets one (0.1.4+): with Kover's agent, `@QuarkusTest` suites
+  run out of Gradle's default 512 MB ("Java heap space", JPLISAgent assertion). On 0.1.3, set
+  `tasks.withType<Test>().configureEach { maxHeapSize = "2g" }`.
+- **Existing ArchUnit tests:** keep them; they are checks. They keep their own task and freeze store; make sure
+  that task is wired into `check`. Write new architecture rules as Konsist tests in `src/archTest`, and port an
+  ArchUnit rule only if it is simpler that way. Leave frozen ArchUnit violations frozen and list them.
 - **Newer tool versions:** to use a newer Kover, or a newer detekt 1.23.x patch, than the plugin brings, declare
   it next to the plugin, e.g. `id("org.jetbrains.kotlinx.kover") version "<newer>"`, with a comment saying why.
   List it in the report so it can be removed once the plugin catches up.
 - **Existing ktlint/Spotless:** the plugin formats with ktlint through detekt. Keep only one formatter; if you
-  keep the repo's, tell the human the two may disagree. When you drop the repo's ktlint plugin, keep
-  `.editorconfig`: detekt's ktlint reads it. Its ktlint version may differ, so expect a few reformatted lines.
+  keep the repo's, tell the human the two may disagree. When you drop the repo's ktlint plugin, carry its
+  style over so the formatting commit stays small. Line length and code style are formatting choices, not
+  loosened rules, so keep the repo's own:
+  - `max_line_length` in `.editorconfig`: set `style: MaxLineLength: maxLineLength:` to the same value in
+    `config/detekt/detekt.yml`. Tightening it rewraps most files; leave that to the human.
+  - `ktlint_code_style = ktlint_official` (ktlint's default since 1.0) puts trailing commas on multi-line lists:
+    turn on `formatting: TrailingCommaOnCallSite` and `TrailingCommaOnDeclarationSite`.
+  - `ktlint_standard_<rule> = disabled` lines: detekt's ktlint ignores them. Switch the same rule off under
+    `formatting:` (`ktlint_standard_no-wildcard-imports` is `NoWildcardImports`), then delete the line.
+
+  detekt bundles its own ktlint, which can still differ from the repo's version in a few places (indentation
+  of supertype call arguments, say). List anything you could not carry over. Update docs that name the removed
+  tasks (`ktlintCheck`, `ktlintFormat` in README or CONTRIBUTING) to `detekt` and `agentFix`.
 - **Internal mirrors:** the plugin declares no repositories. In 2b the plugin build itself also needs the mirror:
   use [`init-scripts/enterprise-mirror.init.gradle.kts`](init-scripts/enterprise-mirror.init.gradle.kts).
 
@@ -147,8 +194,10 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
 
 It never overwrites existing files. It writes `AGENTS.md`, `.githooks/pre-commit` and `pre-push`,
 `.github/workflows/agent-guardrails.yml` and `config/detekt/detekt.yml` at the repo root, and a starter Konsist
-`src/archTest/kotlin/<base package>/ArchitectureTest.kt` in each Kotlin module (plugin 0.1.2+; with 0.1.1 it lands
-at the root only, so copy it into each Kotlin module). It also runs `git config core.hooksPath .githooks`.
+`src/archTest/kotlin/<base package>/ArchitectureTest.kt` in each Kotlin module that applies the plugin, using
+that module's base package. It also runs `git config core.hooksPath .githooks`. Before 0.1.4 it used the root's
+package everywhere and also wrote into Kotlin modules without the plugin (the root, a rule module): move or
+delete those.
 The root `config/detekt/detekt.yml` applies to every module; a module can layer its own
 `config/detekt/detekt.yml` on top.
 
@@ -174,20 +223,25 @@ For an existing repo, merge instead of duplicating:
 - **CI existed:** if the repo already has a build workflow, run `agentCheck` there and delete the generated
   workflow, or keep the generated one. Prefer one invocation (`./gradlew build agentCheck`) over a second step,
   so Gradle configures once. Either way make sure checkout fetches submodules (2b). The generated workflow
-  sets up JDK 17; change `java-version` to the JDK the repo builds with (21+ for Quarkus 4).
+  installs the JDKs the modules' toolchains ask for, with Gradle on the last one (0.1.4+; 0.1.3 always sets
+  up 17): copy its `java-version` and `fromEnv` flag into the existing workflow. A job that compiles without
+  testing must use `./gradlew assemble`, not `build -x test`: `check` now includes `koverVerify`, which fails
+  without test results.
 
 ## 4. Get to green without weakening anything
 
 Run `./gradlew agentCheck` and work through the failures in this order.
 
-1. **Formatting.** Run `./gradlew agentFix`, then review the diff. On an existing repo this can touch many
-   files; commit it on its own as "Apply ktlint formatting" so reviewers can skim it. If it changed nothing,
-   there is nothing to commit.
+1. **Formatting.** Run `./gradlew agentFix`, then review the diff. It runs two passes, because some fixes only
+   become possible after others (0.1.4+; on 0.1.3 run it twice). On an existing repo this can touch many
+   files; commit it on its own as "Apply ktlint formatting" so reviewers can skim it. If it touched most files,
+   check that you carried the repo's line length and code style over (step 2). If it changed nothing, there is
+   nothing to commit.
 2. **Existing detekt findings.** Do not fix hundreds of findings or loosen thresholds. Freeze them:
    `./gradlew detektBaseline` writes `config/detekt/baseline.xml` in each module, and only new violations fail
    from then on. Commit the baselines separately. For your report, count baseline entries per rule (identical
    findings in one function share an entry):
-   `grep -ho '<ID>[A-Za-z]*' $(git ls-files '*baseline.xml') | sort | uniq -c | sort -rn`.
+   `grep -ho '<ID>[A-Za-z]*' $(git ls-files --cached --others --exclude-standard '*baseline.xml') | sort | uniq -c | sort -rn`.
    Re-run `detektBaseline` after step 5 adds rules, so existing violations of new rules are frozen too.
    Baseline only debt. If a rule is wrong for one specific place by design (a CLI's `Main.kt` printing to
    stdout), scope it out in that module's `config/detekt/detekt.yml` with a YAML comment giving the reason.
@@ -198,8 +252,10 @@ Run `./gradlew agentCheck` and work through the failures in this order.
    it guards something. If existing code violates
    an intended rule, add those path suffixes to the test's `GRANDFATHERED` set so new violations still fail,
    and list them for the human. Never delete a test to get green.
-4. **Coverage.** Run `./gradlew :<module>:koverLog` for each module to see its current line coverage (the
-   output does not name the module, so run one at a time). Set each module's floor to its current value
+4. **Coverage.** Run `./gradlew koverLog --console=plain` to see each module's current line coverage; the plain
+   console prints each `> Task :<module>:koverLog` header above that module's number. Use one invocation:
+   Quarkus reruns its tests on every build. Architecture tests do not count toward coverage (0.1.4+; before
+   that a module without tests showed coverage from its `archTest` run). Set each module's floor to its current value
    rounded down, so coverage can only go up: `agentGuardrails { minLineCoverage.set(25) }` in that module, or
    in a `subprojects` block `extensions.configure<io.github.lspahija.guardrails.AgentGuardrailsExtension> { ... }`
    with a per-module map. A floor of 0 turns the coverage check off for that module; say so in the report.
@@ -226,8 +282,9 @@ The plugin only carries rules that hold in any Kotlin repo. Now find this repo's
 
 For a local rule module: copy `example/repo-rules` from the plugin repo, rename the rule set, and add it with
 `detektPlugins(project(":repo-rules")) { isTransitive = false }` in each Kotlin module. Do not apply the plugin
-to the rule module itself, and make `agentCheck` run its tests from the root:
-`tasks.named("agentCheck") { dependsOn(":repo-rules:check") }`.
+to the rule module itself, keep it out of any shared `subprojects` block, and make `agentCheck` run its tests
+from the root: `tasks.named("agentCheck") { dependsOn(":repo-rules:check") }`. Its toolchain must not be newer
+than the JDK Gradle runs on (see JDK 25 in step 2).
 
 Each failure message must say what is wrong and name the fix. Prove each new check: introduce the real mistake,
 run the check, see it fail with that message, then revert the mistake. Add a row per rule to the AGENTS.md

@@ -64,3 +64,8 @@ exceptions:
     active: true
   TooGenericExceptionThrown:
     active: true
+
+formatting:
+  # style:MaxLineLength already reports every long line; this would report each one a second time.
+  MaximumLineLength:
+    active: false

@@ -78,9 +78,14 @@ class AgentGuardrailsPluginFunctionalTest {
             "Claude Code reads AGENTS.md itself; a CLAUDE.md would stop it reading nested AGENTS.md files",
         )
         assertTrue(File(projectDir, "AGENTS.md").readText().contains("com.acme"), "AGENTS.md was not rendered")
+        val workflow = File(projectDir, ".github/workflows/agent-guardrails.yml").readText()
         assertTrue(
-            File(projectDir, ".github/workflows/agent-guardrails.yml").readText().contains("submodules: recursive"),
+            workflow.contains("submodules: recursive"),
             "the CI workflow must check out submodules, or repos consuming the plugin via a submodule fail",
+        )
+        assertTrue(
+            workflow.contains("java-version: |\n            17\n") && !workflow.contains("-Porg.gradle.java.installations"),
+            "without toolchains, CI needs only the default JDK:\n$workflow",
         )
 
         val result = run("agentCheck")
@@ -99,16 +104,40 @@ class AgentGuardrailsPluginFunctionalTest {
                 repositories { mavenCentral() }
             }
             rootProject.name = "sample"
-            include("app")
+            include("app", "billing", "rules")
             """,
         )
         write(
             "build.gradle.kts",
             """
             plugins {
+                id("org.jetbrains.kotlin.jvm") apply false
                 id("io.github.lspahija.agent-guardrails")
             }
             group = "com.acme"
+            agentGuardrails {
+                basePackage.set("com.acme.shop")
+            }
+            """,
+        )
+        write(
+            "billing/build.gradle.kts",
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm")
+                id("io.github.lspahija.agent-guardrails")
+            }
+            agentGuardrails {
+                basePackage.set("com.acme.billing")
+            }
+            """,
+        )
+        write(
+            "rules/build.gradle.kts",
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm")
+            }
             """,
         )
         write(
@@ -127,8 +156,17 @@ class AgentGuardrailsPluginFunctionalTest {
         assertTrue(File(projectDir, "AGENTS.md").isFile, "root AGENTS.md was not created")
         assertTrue(!File(projectDir, "app/AGENTS.md").exists(), "init must not write repo files into modules")
         assertTrue(
-            File(projectDir, "app/src/archTest/kotlin/com/acme/ArchitectureTest.kt").isFile,
-            "each Kotlin module must get its own architecture test",
+            File(projectDir, "app/src/archTest/kotlin/com/acme/shop/ArchitectureTest.kt").isFile,
+            "each Kotlin module must get its own architecture test, in the basePackage set once at the root",
+        )
+        assertTrue(
+            File(projectDir, "billing/src/archTest/kotlin/com/acme/billing/ArchitectureTest.kt")
+                .readText().contains("BASE_PACKAGE = \"com.acme.billing\""),
+            "a module that sets its own basePackage must get an architecture test for that package",
+        )
+        assertTrue(
+            !File(projectDir, "rules/src/archTest").exists(),
+            "a Kotlin module without the plugin (build logic such as repo-rules) must not get an architecture test",
         )
         assertTrue(
             !File(projectDir, "src/archTest").exists(),
@@ -302,6 +340,11 @@ class AgentGuardrailsPluginFunctionalTest {
         listOf(":detekt", ":test", ":archTest", ":koverVerify").forEach { task ->
             assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
         }
+        assertTrue(
+            !result.output.contains("ClassNotFoundException: org.jboss.logmanager.LogManager"),
+            "archTest must not inherit Quarkus's JBoss log manager, which is not on its classpath:\n" +
+                result.output.relevantTail(OUTPUT_TAIL),
+        )
 
         write(
             "src/integrationTest/kotlin/com/acme/PricingIT.kt",
@@ -353,8 +396,8 @@ class AgentGuardrailsPluginFunctionalTest {
         writeGreeterTest()
         run("agentGuardrailsInit")
 
-        val result = run("agentCheck", "-Porg.gradle.java.installations.fromEnv=$JDK_25_ENV")
-        listOf(":detekt", ":test", ":archTest", ":koverVerify").forEach { task ->
+        val result = run("agentCheck", "detektBaseline", "-Porg.gradle.java.installations.fromEnv=$JDK_25_ENV")
+        listOf(":detekt", ":test", ":archTest", ":koverVerify", ":detektBaseline").forEach { task ->
             assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
         }
     }
@@ -369,6 +412,120 @@ class AgentGuardrailsPluginFunctionalTest {
             output.contains("updateDaemonJvm --jvm-version=21"),
             "detekt on JDK 25 must fail with the fix, not a bare version string:\n${output.relevantTail(OUTPUT_TAIL)}",
         )
+    }
+
+    @Test
+    fun `init's CI workflow installs every JDK the build needs, with Gradle on one detekt supports`() {
+        File(projectDir, "build.gradle.kts").appendText("\nkotlin {\n    jvmToolchain(25)\n}\n")
+
+        run("agentGuardrailsInit")
+
+        val workflow = File(projectDir, ".github/workflows/agent-guardrails.yml").readText()
+        assertTrue(
+            workflow.contains("java-version: |\n            25\n            21\n") &&
+                workflow.contains("agentCheck -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64,JAVA_HOME_21_X64"),
+            "CI must install the JDK 25 toolchain and run Gradle on JDK 21, and tell Gradle where 25 is:\n$workflow",
+        )
+    }
+
+    @Test
+    fun `coverage counts unit tests, not architecture tests`() {
+        write(
+            "src/main/kotlin/com/acme/domain/Greeter.kt",
+            """
+            package com.acme.domain
+
+            class Greeter(private val name: String) {
+                fun greet(): String = "Hello, " + name
+
+                fun farewell(): String = "Goodbye, " + name
+            }
+            """,
+        )
+        writeGreeterTest()
+        write(
+            "src/archTest/kotlin/com/acme/FarewellTest.kt",
+            """
+            package com.acme
+
+            import com.acme.domain.Greeter
+            import org.junit.jupiter.api.Test
+
+            class FarewellTest {
+                @Test
+                fun `says goodbye`() {
+                    check(Greeter("Ada").farewell().isNotEmpty())
+                }
+            }
+            """,
+        )
+        File(projectDir, "build.gradle.kts").appendText(
+            """
+
+            agentGuardrails {
+                minLineCoverage.set(90)
+            }
+
+            dependencies {
+                "archTestImplementation"(sourceSets.main.get().output)
+            }
+            """.trimIndent(),
+        )
+
+        val output = runAndFail("archTest", "koverVerify").output
+        assertTrue(
+            output.contains("expected minimum is"),
+            "only an archTest runs farewell(), so it must count as uncovered:\n" + output.relevantTail(OUTPUT_TAIL),
+        )
+    }
+
+    @Test
+    fun `detekt reports a long line once`() {
+        write(
+            "src/main/kotlin/com/acme/Notice.kt",
+            """
+            package com.acme
+
+            const val NOTICE = "${"x".repeat(LONG_LINE)}"
+            """,
+        )
+
+        val output = runAndFail("detekt").output
+        assertTrue(output.contains("MaxLineLength"), "no long-line finding:\n${output.relevantTail(OUTPUT_TAIL)}")
+        assertTrue(
+            !output.contains("MaximumLineLength"),
+            "formatting:MaximumLineLength duplicates style:MaxLineLength:\n${output.relevantTail(OUTPUT_TAIL)}",
+        )
+    }
+
+    @Test
+    fun `a Quarkus app building for JDK 25 builds and passes agentCheck while Gradle runs on an older JDK`() {
+        val jdk25 = System.getenv(JDK_25_ENV)
+        assumeTrue(jdk25 != null && Runtime.version().feature() < JDK_25, "needs $JDK_25_ENV and Gradle on JDK < 25")
+        assumeTrue(kotlinTargetsJdk25, "Kotlin $kotlinVersion cannot compile for JVM 25 (needs 2.3+)")
+        writeQuarkusApp()
+        File(projectDir, "build.gradle.kts").appendText("\nkotlin {\n    jvmToolchain(25)\n}\n")
+        write(
+            "src/main/kotlin/com/acme/application/PricingConfig.kt",
+            """
+            package com.acme.application
+
+            import io.smallrye.config.ConfigMapping
+
+            /** Quarkus loads config mappings while it builds, so the build workers must run on JDK 25. */
+            @ConfigMapping(prefix = "pricing")
+            interface PricingConfig {
+                fun currency(): String
+            }
+            """,
+        )
+        write("src/main/resources/application.properties", "pricing.currency=EUR")
+        run("agentGuardrailsInit")
+
+        val result = run("agentCheck", "quarkusBuild", "-Porg.gradle.java.installations.fromEnv=$JDK_25_ENV")
+        listOf(":detekt", ":test", ":archTest", ":koverVerify", ":quarkusBuild").forEach { task ->
+            assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
+        }
     }
 
     @Test
@@ -532,5 +689,6 @@ class AgentGuardrailsPluginFunctionalTest {
         }
         const val JDK_25_ENV = "JAVA_HOME_25_X64"
         const val ALIGNED_KOTLIN = "1.9.25"
+        const val LONG_LINE = 130
     }
 }

@@ -159,7 +159,9 @@ Framework notes:
   Kotlin compilers to the project's version.
 - **Quarkus:** works with the enforced Quarkus BOM. Coverage includes `@QuarkusTest` tests, detekt checks the
   `integrationTest` and `native-test` source sets, and the architecture test keeps Quarkus, CDI, JAX-RS,
-  MicroProfile, SmallRye and Vert.x out of domain code.
+  MicroProfile, SmallRye and Vert.x out of domain code. With a JDK 25 toolchain, Quarkus's build workers run on
+  the toolchain while Gradle stays on 21. Test tasks get a 2 GB heap unless the build sets one, because
+  `@QuarkusTest` suites with Kover's agent outgrow Gradle's 512 MB default.
 
 ## Publishing
 

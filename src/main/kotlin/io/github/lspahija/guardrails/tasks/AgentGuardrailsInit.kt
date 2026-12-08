@@ -2,8 +2,9 @@ package io.github.lspahija.guardrails.tasks
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
-import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
@@ -24,9 +25,16 @@ abstract class AgentGuardrailsInit @Inject constructor(
     @get:Internal
     abstract val targetDir: DirectoryProperty
 
-    /** Directories of the Kotlin modules; each gets its own architecture test. Empty means the root. */
-    @get:Internal
-    abstract val kotlinModuleDirs: ConfigurableFileCollection
+    /**
+     * Each Kotlin module that applies the plugin, by absolute directory, to its basePackage. Each gets its own
+     * architecture test. Empty means the root, with [basePackage].
+     */
+    @get:Input
+    abstract val architectureTestPackages: MapProperty<String, String>
+
+    /** JDKs the generated CI workflow installs; the last one is the JDK Gradle runs on. */
+    @get:Input
+    abstract val javaVersions: ListProperty<Int>
 
     @get:Input
     abstract val basePackage: Property<String>
@@ -40,7 +48,6 @@ abstract class AgentGuardrailsInit @Inject constructor(
     @TaskAction
     fun bootstrap() {
         val root = targetDir.get().asFile
-        val packagePath = basePackage.get().replace('.', '/')
         val templates = linkedMapOf(
             "AGENTS.md" to "AGENTS.md",
             "pre-commit" to ".githooks/pre-commit",
@@ -48,21 +55,32 @@ abstract class AgentGuardrailsInit @Inject constructor(
             "agent-guardrails.yml" to ".github/workflows/agent-guardrails.yml",
             "detekt-overrides.yml" to "config/detekt/detekt.yml",
         )
-        templates.forEach { (template, relativePath) -> writeIfAbsent(root.resolve(relativePath), render(template)) }
-        val architectureTest = render("ArchitectureTest.kt")
-        kotlinModuleDirs.files.ifEmpty { setOf(root) }.forEach { moduleDir ->
-            writeIfAbsent(moduleDir.resolve("src/archTest/kotlin/$packagePath/ArchitectureTest.kt"), architectureTest)
+        templates.forEach { (template, relativePath) ->
+            writeIfAbsent(root.resolve(relativePath), render(template, basePackage.get()))
         }
+        architectureTestPackages.get().ifEmpty { mapOf(root.absolutePath to basePackage.get()) }
+            .forEach { (moduleDir, modulePackage) ->
+                val path = "src/archTest/kotlin/${modulePackage.replace('.', '/')}/ArchitectureTest.kt"
+                writeIfAbsent(File(moduleDir).resolve(path), render("ArchitectureTest.kt", modulePackage))
+            }
         root.resolve(".githooks").listFiles()?.forEach { it.setExecutable(true) }
         enableGitHooks(root)
     }
 
-    private fun render(template: String): String {
+    private fun render(template: String, packageName: String): String {
         val text = AgentGuardrailsInit::class.java.getResourceAsStream("/agent-guardrails/templates/$template")
             ?.bufferedReader()?.use { it.readText() }
             ?: throw GradleException("agent-guardrails: template '$template' is missing from the plugin jar.")
+        val jdks = javaVersions.get()
+        val javaInstallations = if (jdks.size > 1) {
+            " -Porg.gradle.java.installations.fromEnv=" + jdks.joinToString(",") { "JAVA_HOME_${it}_X64" }
+        } else {
+            ""
+        }
         return text
-            .replace("{{basePackage}}", basePackage.get())
+            .replace("{{basePackage}}", packageName)
+            .replace("{{javaVersions}}", jdks.joinToString("\n") { "            $it" })
+            .replace("{{javaInstallations}}", javaInstallations)
             .replace("{{minLineCoverage}}", minLineCoverage.get().toString())
             .replace("{{maxAgentsMdLines}}", maxAgentsMdLines.get().toString())
     }
