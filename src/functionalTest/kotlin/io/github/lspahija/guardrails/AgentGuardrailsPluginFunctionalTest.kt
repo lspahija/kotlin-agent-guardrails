@@ -480,6 +480,32 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
+    fun `detektBaseline and detekt can run in one invocation`() {
+        write(
+            "src/main/kotlin/com/acme/Noisy.kt",
+            """
+            package com.acme
+
+            fun noisy() = println("hi")
+            """,
+        )
+        run("detektBaseline")
+        write(
+            "src/main/kotlin/com/acme/Noisier.kt",
+            """
+            package com.acme
+
+            fun noisier() = println("hello")
+            """,
+        )
+
+        val result = run("detekt", "detektBaseline")
+        listOf(":detektBaseline", ":detekt").forEach { task ->
+            assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
+        }
+    }
+
+    @Test
     fun `detekt reports a long line once`() {
         write(
             "src/main/kotlin/com/acme/Notice.kt",

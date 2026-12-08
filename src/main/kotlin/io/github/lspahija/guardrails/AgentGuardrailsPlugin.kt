@@ -142,7 +142,10 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         }
 
         project.tasks.named("test") { mustRunAfter("detekt") }
-        project.tasks.withType(Detekt::class.java).configureEach { doFirst(FailOnUnsupportedGradleJdk) }
+        project.tasks.withType(Detekt::class.java).configureEach {
+            doFirst(FailOnUnsupportedGradleJdk)
+            mustRunAfter(project.tasks.withType(DetektCreateBaselineTask::class.java))
+        }
         project.tasks.withType(DetektCreateBaselineTask::class.java).configureEach {
             doFirst(FailOnUnsupportedGradleJdk)
         }
