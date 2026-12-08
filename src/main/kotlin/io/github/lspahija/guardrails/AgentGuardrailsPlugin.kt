@@ -4,6 +4,7 @@ import io.github.lspahija.guardrails.tasks.AgentGuardrailsInit
 import io.github.lspahija.guardrails.tasks.AgentsMdCheck
 import io.github.lspahija.guardrails.tasks.ExtractGuardrailsResources
 import io.gitlab.arturbosch.detekt.Detekt
+import io.gitlab.arturbosch.detekt.DetektCreateBaselineTask
 import io.gitlab.arturbosch.detekt.DetektPlugin
 import io.gitlab.arturbosch.detekt.extensions.DetektExtension
 import io.gitlab.arturbosch.detekt.getSupportedKotlinVersion
@@ -33,13 +34,17 @@ import org.gradle.testing.base.TestingExtension
  */
 class AgentGuardrailsPlugin : Plugin<Project> {
     override fun apply(project: Project) {
+        val isRoot = project == project.rootProject
         val extension = project.extensions.create("agentGuardrails", AgentGuardrailsExtension::class.java).apply {
             minLineCoverage.convention(DEFAULT_MIN_LINE_COVERAGE)
             maxAgentsMdLines.convention(DEFAULT_MAX_AGENTS_MD_LINES)
-            basePackage.convention(project.provider { project.group.toString().ifBlank { DEFAULT_BASE_PACKAGE } })
+            basePackage.convention(
+                project.provider {
+                    inheritedBasePackage(project, isRoot) ?: project.group.toString().ifBlank { DEFAULT_BASE_PACKAGE }
+                },
+            )
         }
 
-        val isRoot = project == project.rootProject
         if (isRoot) {
             project.tasks.register("agentsMdCheck", AgentsMdCheck::class.java) {
                 group = GROUP
@@ -51,13 +56,10 @@ class AgentGuardrailsPlugin : Plugin<Project> {
                 group = GROUP
                 description = "Writes AGENTS.md, git hooks, a CI workflow and a starter architecture test."
                 targetDir.set(project.layout.projectDirectory)
-                kotlinModuleDirs.from(
-                    project.provider {
-                        project.allprojects
-                            .filter { it.pluginManager.hasPlugin("org.jetbrains.kotlin.jvm") }
-                            .map { it.projectDir }
-                    },
+                architectureTestPackages.set(
+                    project.provider { guardedKotlinModules(project).associate(::moduleBasePackage) },
                 )
+                javaVersions.set(project.provider { CiJdks.forBuild(project, guardedKotlinModules(project)) })
                 basePackage.set(extension.basePackage)
                 minLineCoverage.set(extension.minLineCoverage)
                 maxAgentsMdLines.set(extension.maxAgentsMdLines)
@@ -74,6 +76,24 @@ class AgentGuardrailsPlugin : Plugin<Project> {
             configureKotlinProject(project, extension)
             agentCheck.configure { dependsOn("check") }
         }
+        project.pluginManager.withPlugin("io.quarkus") { QuarkusSupport.configure(project) }
+    }
+
+    /** A module inherits the root's basePackage, so it is set once, unless the root only has the fallback. */
+    private fun inheritedBasePackage(project: Project, isRoot: Boolean): String? {
+        if (isRoot) return null
+        val root = project.rootProject.extensions.findByType(AgentGuardrailsExtension::class.java) ?: return null
+        return root.basePackage.orNull?.takeUnless { it == DEFAULT_BASE_PACKAGE }
+    }
+
+    /** Kotlin modules that apply this plugin; build-logic modules such as repo-rules must not get its files. */
+    private fun guardedKotlinModules(root: Project): List<Project> = root.allprojects.filter {
+        it.pluginManager.hasPlugin("org.jetbrains.kotlin.jvm") && it.pluginManager.hasPlugin(PLUGIN_ID)
+    }
+
+    private fun moduleBasePackage(module: Project): Pair<String, String> {
+        val extension = module.extensions.getByType(AgentGuardrailsExtension::class.java)
+        return module.projectDir.absolutePath to extension.basePackage.get()
     }
 
     private fun configureKotlinProject(project: Project, extension: AgentGuardrailsExtension) {
@@ -110,33 +130,51 @@ class AgentGuardrailsPlugin : Plugin<Project> {
             baseline = project.file("config/detekt/baseline.xml")
         }
 
+        project.tasks.register("agentFixFirstPass", Detekt::class.java) {
+            description = "First agentFix pass: some ktlint fixes (wrapping) only become possible after others."
+            configureAutoCorrect(project, configFiles, sources)
+        }
         project.tasks.register("agentFix", Detekt::class.java) {
             group = GROUP
             description = "Auto-corrects formatting findings with detekt/ktlint. Run agentCheck afterwards."
-            autoCorrect = true
-            ignoreFailures = true
-            buildUponDefaultConfig = true
-            config.setFrom(configFiles)
-            setSource(sources)
-            detektClasspath.setFrom(project.configurations.getByName("detekt"))
-            pluginClasspath.setFrom(project.configurations.getByName(DETEKT_PLUGINS))
+            dependsOn("agentFixFirstPass")
+            configureAutoCorrect(project, configFiles, sources)
         }
 
         project.tasks.named("test") { mustRunAfter("detekt") }
         project.tasks.withType(Detekt::class.java).configureEach { doFirst(FailOnUnsupportedGradleJdk) }
-        project.afterEvaluate {
-            project.tasks.withType(Detekt::class.java).configureEach { capJvmTarget(this) }
+        project.tasks.withType(DetektCreateBaselineTask::class.java).configureEach {
+            doFirst(FailOnUnsupportedGradleJdk)
         }
+        project.afterEvaluate {
+            project.tasks.withType(Detekt::class.java).configureEach {
+                cappedJvmTarget { jvmTarget }?.let { jvmTarget = it }
+            }
+            project.tasks.withType(DetektCreateBaselineTask::class.java).configureEach {
+                cappedJvmTarget { jvmTarget }?.let { jvmTarget = it }
+            }
+        }
+    }
+
+    private fun Detekt.configureAutoCorrect(project: Project, configFiles: FileCollection, sources: FileCollection) {
+        autoCorrect = true
+        ignoreFailures = true
+        buildUponDefaultConfig = true
+        config.setFrom(configFiles)
+        setSource(sources)
+        detektClasspath.setFrom(project.configurations.getByName("detekt"))
+        pluginClasspath.setFrom(project.configurations.getByName(DETEKT_PLUGINS))
     }
 
     /**
      * detekt derives --jvm-target from the Java toolchain, but its embedded Kotlin compiler rejects targets
-     * newer than 22, so a project building for JDK 23+ would fail every detekt task. detekt only uses the
-     * target for type resolution, so capping it changes no findings. Tasks without a target are left alone.
+     * newer than 22, so a project building for JDK 23+ would fail every detekt task, detektBaseline included.
+     * detekt only uses the target for type resolution, so capping it changes no findings. Returns the capped
+     * target, or null to leave the task alone (no target set, or one detekt accepts).
      */
-    private fun capJvmTarget(task: Detekt) {
-        val target = runCatching { task.jvmTarget }.getOrNull() ?: return
-        if ((target.toIntOrNull() ?: 0) > MAX_DETEKT_JVM_TARGET) task.jvmTarget = MAX_DETEKT_JVM_TARGET.toString()
+    private fun cappedJvmTarget(read: () -> String): String? {
+        val target = runCatching(read).getOrNull()?.toIntOrNull() ?: return null
+        return if (target > MAX_DETEKT_JVM_TARGET) MAX_DETEKT_JVM_TARGET.toString() else null
     }
 
     /**
@@ -205,6 +243,13 @@ class AgentGuardrailsPlugin : Plugin<Project> {
 
     private fun configureCoverage(project: Project, extension: AgentGuardrailsExtension) {
         project.pluginManager.apply("org.jetbrains.kotlinx.kover")
+        project.extensions.configure(KoverProjectExtension::class.java) {
+            currentProject {
+                instrumentation {
+                    disabledForTestTasks.add(ARCH_TEST)
+                }
+            }
+        }
         project.afterEvaluate {
             val minimum = extension.minLineCoverage.get()
             if (minimum > 0) {
@@ -236,6 +281,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         const val DETEKT_PLUGINS = "detektPlugins"
         const val DETEKT_OVERRIDES = "config/detekt/detekt.yml"
         const val ARCH_TEST = "archTest"
+        const val PLUGIN_ID = "io.github.lspahija.agent-guardrails"
         const val KOTLIN_GROUP = "org.jetbrains.kotlin"
         const val MAX_DETEKT_JVM_TARGET = 22
         const val DEFAULT_MIN_LINE_COVERAGE = 60
