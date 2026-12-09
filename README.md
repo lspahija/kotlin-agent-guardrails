@@ -1,5 +1,7 @@
 # kotlin-agent-guardrails
 
+[![Gradle Plugin Portal](https://img.shields.io/gradle-plugin-portal/v/io.github.lspahija.agent-guardrails)](https://plugins.gradle.org/plugin/io.github.lspahija.agent-guardrails)
+
 A Gradle convention plugin that gives Kotlin repos the deterministic guardrails coding agents need to work
 autonomously. It works with any agent: Codex, Claude Code, Cursor, Gemini or a human.
 
