@@ -7,7 +7,7 @@ Instructions for coding agents (Codex, Claude Code, Cursor, ...) working on the 
 - `./gradlew build` builds the plugin and runs rule unit tests and TestKit functional tests against the newest
   supported Gradle, Kotlin, JDK and Quarkus (needs JDK 17 and 21). Must pass. CI also runs them against the
   oldest supported versions; the `test*Version` properties in `gradle.properties` show how.
-- `(cd example && ./gradlew agentCheck)` runs the plugin against the example repo. Must pass.
+- `(cd example && ./gradlew check)` runs the plugin against the example repo. Must pass.
 - `scripts/verify-example-mutations.sh` proves each repo-level guardrail fails on a real mistake. Must pass.
 
 ## Layout

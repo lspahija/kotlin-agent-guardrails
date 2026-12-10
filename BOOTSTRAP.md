@@ -182,7 +182,7 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
 
   detekt bundles its own ktlint, which can still differ from the repo's version in a few places (indentation
   of supertype call arguments, say). List anything you could not carry over. Update docs that name the removed
-  tasks (`ktlintCheck`, `ktlintFormat` in README or CONTRIBUTING) to `detekt` and `agentFix`.
+  tasks (`ktlintCheck`, `ktlintFormat` in README or CONTRIBUTING) to `detekt` and `guardrailsFormat`.
 - **Internal mirrors:** the plugin declares no repositories. In 2b the plugin build itself also needs the mirror:
   use [`init-scripts/enterprise-mirror.init.gradle.kts`](init-scripts/enterprise-mirror.init.gradle.kts).
 
@@ -219,10 +219,9 @@ For an existing repo, merge instead of duplicating:
   is no `CLAUDE.md`. Keep a `CLAUDE.md` only for Claude-specific content or older Claude Code, and then start
   it with a line `@AGENTS.md`. Do not create a `CLAUDE.md` otherwise.
 - **A hook manager existed:** undo the hooks path (`git config --unset core.hooksPath`), delete `.githooks/`,
-  and add `./gradlew detekt` to its pre-commit stage and `./gradlew agentCheck` to its pre-push stage.
-- **CI existed:** if the repo already has a build workflow, run `agentCheck` there and delete the generated
-  workflow, or keep the generated one. Prefer one invocation (`./gradlew build agentCheck`) over a second step,
-  so Gradle configures once. Either way make sure checkout fetches submodules (2b). The generated workflow
+  and add `./gradlew detekt` to its pre-commit stage and `./gradlew check` to its pre-push stage.
+- **CI existed:** if the repo already has a build workflow, make sure it runs `check` (`./gradlew build` already
+  does) and delete the generated workflow, or keep the generated one. Either way make sure checkout fetches submodules (2b). The generated workflow
   installs the JDKs the modules' toolchains ask for, with Gradle on the last one (0.1.4+; 0.1.3 always sets
   up 17): copy its `java-version` and `fromEnv` flag into the existing workflow. A job that compiles without
   testing must use `./gradlew assemble`, not `build -x test`: `check` now includes `koverVerify`, which fails
@@ -230,9 +229,9 @@ For an existing repo, merge instead of duplicating:
 
 ## 4. Get to green without weakening anything
 
-Run `./gradlew agentCheck` and work through the failures in this order.
+Run `./gradlew check` and work through the failures in this order.
 
-1. **Formatting.** Run `./gradlew agentFix`, then review the diff. It runs two passes, because some fixes only
+1. **Formatting.** Run `./gradlew guardrailsFormat` (`agentFix` before 0.2.0), then review the diff. It runs two passes, because some fixes only
    become possible after others (0.1.4+; on 0.1.3 run it twice). On an existing repo this can touch many
    files; commit it on its own as "Apply ktlint formatting" so reviewers can skim it. If it touched most files,
    check that you carried the repo's line length and code style over (step 2). If it changed nothing, there is
@@ -278,13 +277,12 @@ The plugin only carries rules that hold in any Kotlin repo. Now find this repo's
 | Ban an API, with a reason | detekt `ForbiddenImport` in `config/detekt/detekt.yml` |
 | Custom code rule | a local detekt rule module, added with `detektPlugins(project(":repo-rules"))` |
 | Architecture rule | a Konsist test in `src/archTest` |
-| Anything else | any task wired into `check`, which `agentCheck` runs |
+| Anything else | any task wired into `check` |
 
 For a local rule module: copy `example/repo-rules` from the plugin repo, rename the rule set, and add it with
 `detektPlugins(project(":repo-rules")) { isTransitive = false }` in each Kotlin module. Do not apply the plugin
-to the rule module itself, keep it out of any shared `subprojects` block, and make `agentCheck` run its tests
-from the root: `tasks.named("agentCheck") { dependsOn(":repo-rules:check") }`. Its toolchain must not be newer
-than the JDK Gradle runs on (see JDK 25 in step 2).
+to the rule module itself, and keep it out of any shared `subprojects` block. `./gradlew check` from the root
+runs its tests too. Its toolchain must not be newer than the JDK Gradle runs on (see JDK 25 in step 2).
 
 Each failure message must say what is wrong and name the fix. Prove each new check: introduce the real mistake,
 run the check, see it fail with that message, then revert the mistake. Add a row per rule to the AGENTS.md
@@ -308,13 +306,13 @@ If pstack is available to you now, run `correct` on this repo to find recurring 
 
 ## 7. Verify, commit and report
 
-- `./gradlew agentCheck` passes.
+- `./gradlew check` passes.
 - Prove the guardrails are live: add `Thread.sleep(1)` to a production function, run `./gradlew detekt`, confirm
   it fails naming `ThreadSleep`, then revert.
-- CI runs `agentCheck` and checks out submodules if you used 2b.
+- CI runs `check` and checks out submodules if you used 2b.
 - Commit in reviewable steps, for example: plugin wiring and agent files; formatting; baseline; repo-specific
   rules. The order can change, but each commit should build.
-- If the git hooks cannot run where you work (Gradle has no network there, say), run `agentCheck` where it does
+- If the git hooks cannot run where you work (Gradle has no network there, say), run `check` where it does
   run, such as CI, commit with `--no-verify`, and say so in the report.
 
 Report to the human, briefly: how the plugin is consumed (Portal or submodule at which tag); files added or

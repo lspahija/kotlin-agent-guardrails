@@ -22,6 +22,7 @@ import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.language.base.plugins.LifecycleBasePlugin
 import org.gradle.testing.base.TestingExtension
 
 /**
@@ -30,7 +31,8 @@ import org.gradle.testing.base.TestingExtension
  * - detekt with ktlint formatting, stricter complexity limits and the `guardrails` rule set
  * - an `archTest` suite with Konsist on the classpath for architecture tests
  * - Kover line-coverage verification
- * - `agentCheck` (run everything), `agentFix` (auto-fix formatting), `agentsMdCheck`, `agentGuardrailsInit`
+ * - every guardrail wired into Gradle's standard `check`, plus `guardrailsFormat` (auto-fix formatting),
+ *   `agentsMdCheck` and `agentGuardrailsInit`. `agentCheck` and `agentFix` remain as deprecated aliases.
  */
 class AgentGuardrailsPlugin : Plugin<Project> {
     override fun apply(project: Project) {
@@ -66,15 +68,12 @@ class AgentGuardrailsPlugin : Plugin<Project> {
             }
         }
 
-        val agentCheck = project.tasks.register("agentCheck") {
-            group = GROUP
-            description = "Runs every guardrail. Agents must run this before reporting a task as done."
-            if (isRoot) dependsOn("agentsMdCheck")
-        }
+        project.pluginManager.apply(LifecycleBasePlugin::class.java)
+        if (isRoot) project.tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { dependsOn("agentsMdCheck") }
+        registerDeprecatedAlias(project, "agentCheck", LifecycleBasePlugin.CHECK_TASK_NAME)
 
         project.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
             configureKotlinProject(project, extension)
-            agentCheck.configure { dependsOn("check") }
         }
         project.pluginManager.withPlugin("io.quarkus") { QuarkusSupport.configure(project) }
     }
@@ -130,16 +129,17 @@ class AgentGuardrailsPlugin : Plugin<Project> {
             baseline = project.file("config/detekt/baseline.xml")
         }
 
-        project.tasks.register("agentFixFirstPass", Detekt::class.java) {
-            description = "First agentFix pass: some ktlint fixes (wrapping) only become possible after others."
+        project.tasks.register("${FORMAT}FirstPass", Detekt::class.java) {
+            description = "First $FORMAT pass: some ktlint fixes (wrapping) only become possible after others."
             configureAutoCorrect(project, configFiles, sources)
         }
-        project.tasks.register("agentFix", Detekt::class.java) {
+        project.tasks.register(FORMAT, Detekt::class.java) {
             group = GROUP
-            description = "Auto-corrects formatting findings with detekt/ktlint. Run agentCheck afterwards."
-            dependsOn("agentFixFirstPass")
+            description = "Auto-corrects formatting findings with detekt/ktlint. Run check afterwards."
+            dependsOn("${FORMAT}FirstPass")
             configureAutoCorrect(project, configFiles, sources)
         }
+        registerDeprecatedAlias(project, "agentFix", FORMAT)
 
         project.tasks.named("test") { mustRunAfter("detekt") }
         project.tasks.withType(Detekt::class.java).configureEach {
@@ -156,6 +156,16 @@ class AgentGuardrailsPlugin : Plugin<Project> {
             project.tasks.withType(DetektCreateBaselineTask::class.java).configureEach {
                 cappedJvmTarget { jvmTarget }?.let { jvmTarget = it }
             }
+        }
+    }
+
+    /** Old task names keep working for a while, with a warning that names the replacement. */
+    private fun registerDeprecatedAlias(project: Project, oldName: String, newName: String) {
+        project.tasks.register(oldName) {
+            group = GROUP
+            description = "Deprecated: run $newName instead."
+            dependsOn(newName)
+            doLast(WarnDeprecatedTask(oldName, newName))
         }
     }
 
@@ -287,6 +297,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         const val DETEKT_PLUGINS = "detektPlugins"
         const val DETEKT_OVERRIDES = "config/detekt/detekt.yml"
         const val ARCH_TEST = "archTest"
+        const val FORMAT = "guardrailsFormat"
         const val PLUGIN_ID = "io.github.lspahija.agent-guardrails"
         const val KOTLIN_GROUP = "org.jetbrains.kotlin"
         const val MAX_DETEKT_JVM_TARGET = 22
@@ -313,5 +324,15 @@ internal object FailOnUnsupportedGradleJdk : Action<Task> {
                     "with `kotlin { jvmToolchain($jdk) }`.",
             )
         }
+    }
+}
+
+/** Holds only strings, so the deprecated aliases work with the configuration cache. */
+internal class WarnDeprecatedTask(private val oldName: String, private val newName: String) : Action<Task> {
+    override fun execute(task: Task) {
+        task.logger.warn(
+            "agent-guardrails: `$oldName` is deprecated and will be removed in a later release. " +
+                "Run `./gradlew $newName` instead, and update AGENTS.md, git hooks and CI that name `$oldName`.",
+        )
     }
 }

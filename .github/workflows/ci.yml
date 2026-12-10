@@ -43,7 +43,7 @@ jobs:
       - name: Run every guardrail on the example repo
         if: matrix.versions == 'newest'
         working-directory: example
-        run: ./gradlew agentCheck --stacktrace
+        run: ./gradlew check --stacktrace
 
       - name: Prove the example repo's guardrails catch real mistakes
         if: matrix.versions == 'newest'
@@ -68,7 +68,7 @@ jobs:
         working-directory: example
         shell: bash
         run: |
-          ./gradlew agentCheck --init-script ../init-scripts/enterprise-mirror.init.gradle.kts --refresh-dependencies \
+          ./gradlew check --init-script ../init-scripts/enterprise-mirror.init.gradle.kts --refresh-dependencies \
             2>&1 | tee mirror.log
           grep -q "enterprise-mirror: guardrails-example resolves through $MAVEN_MIRROR_URL" mirror.log
           grep -q "enterprise-mirror: kotlin-agent-guardrails resolves through $MAVEN_MIRROR_URL" mirror.log

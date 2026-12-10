@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fast guardrails before every commit, for humans and agents alike.
 if ! ./gradlew --quiet detekt; then
-  echo "agent-guardrails: fix the findings above (\`./gradlew agentFix\` repairs formatting), then commit again." >&2
+  echo "agent-guardrails: fix the findings above (\`./gradlew guardrailsFormat\` repairs formatting), then commit again." >&2
   exit 1
 fi

@@ -31,8 +31,8 @@ grandfathered architecture violations), how to add repo-specific rules, and how 
 
 | Guardrail | What it does |
 | --- | --- |
-| `./gradlew agentCheck` | One command that runs everything. Agents run it before saying a task is done. |
-| detekt + ktlint formatting | Stricter complexity limits, zero tolerated issues, `agentFix` auto-repairs formatting |
+| `./gradlew check` | Gradle's standard check runs every guardrail. Agents run it before saying a task is done. |
+| detekt + ktlint formatting | Stricter complexity limits, zero tolerated issues, `guardrailsFormat` auto-repairs formatting |
 | `guardrails` detekt rule set | Six rules for typical agent mistakes, each message naming the fix (below) |
 | `archTest` suite with Konsist | Architecture rules as tests: domain stays framework-free, code stays under your base package |
 | Kover | Line-coverage floor (default 60%) |
@@ -67,7 +67,7 @@ In each Kotlin module's `build.gradle.kts`:
 ```kotlin
 plugins {
     kotlin("jvm") version "2.1.21"
-    id("io.github.lspahija.agent-guardrails") version "0.1.6"
+    id("io.github.lspahija.agent-guardrails") version "0.2.0"
 }
 
 group = "com.acme.shop"
@@ -81,7 +81,7 @@ Then bootstrap the agent-facing files and run the checks:
 
 ```sh
 ./gradlew agentGuardrailsInit   # never overwrites existing files
-./gradlew agentCheck
+./gradlew check
 ```
 
 To build from source instead (to try unreleased changes), add this repo as a git submodule and point
@@ -97,14 +97,14 @@ Everything an agent needs is in the repo, so no agent-specific hooks are require
 - **Claude Code** reads `AGENTS.md` directly since v2.1.277, as long as the repo has no `CLAUDE.md`. On older
   versions, add a one-line `CLAUDE.md` containing `@AGENTS.md`.
 - **Gemini CLI**: set `contextFileName` to `AGENTS.md` in its settings.
-- **Git hooks** run detekt on commit and `agentCheck` on push for every agent and human. `agentGuardrailsInit`
+- **Git hooks** run detekt on commit and `check` on push for every agent and human. `agentGuardrailsInit`
   enables them with `git config core.hooksPath .githooks`.
-- **CI** runs `agentCheck` on every push and pull request.
+- **CI** runs `check` on every push and pull request.
 
 ## Repo-specific rules
 
 The plugin carries only rules that hold in almost any Kotlin repo. Each repo adds its own on top, and
-`./gradlew agentCheck` runs them all. [`example/`](example) shows one of each, and CI proves every one
+`./gradlew check` runs them all. [`example/`](example) shows one of each, and CI proves every one
 of them fails on a real mistake (`scripts/verify-example-mutations.sh`).
 
 | Kind of rule | Where it goes | Example |
@@ -113,7 +113,7 @@ of them fails on a real mistake (`scripts/verify-example-mutations.sh`).
 | Ban an API with a reason | `config/detekt/detekt.yml`, detekt's `ForbiddenImport` | `java.util.Date`: use `Instant` from the injected `Clock` |
 | Custom code rule | A local detekt rule module, added with `detektPlugins(project(":repo-rules"))` | `MoneyAsDouble`: money is `BigDecimal` |
 | Architecture rule | A Konsist test in `src/archTest` | Every domain file has a unit test |
-| Anything else | Any task wired into `check`, which `agentCheck` depends on | ArchUnit, an API diff, a custom task |
+| Anything else | Any task wired into `check` | ArchUnit, an API diff, a custom task |
 
 Whatever the kind, the failure message must name the fix. Add each rule to the table in your `AGENTS.md`.
 
@@ -166,9 +166,15 @@ Framework notes:
   `integrationTest` and `native-test` source sets, and the architecture test keeps Quarkus, CDI, JAX-RS,
   MicroProfile, SmallRye and Vert.x out of domain code. With a JDK 25 toolchain, Quarkus's build workers run on
   the toolchain while Gradle stays on 21. Test tasks get a 2 GB heap unless the build sets one, because
-  `@QuarkusTest` suites with Kover's agent outgrow Gradle's 512 MB default. `agentCheck` runs the JVM tests
+  `@QuarkusTest` suites with Kover's agent outgrow Gradle's 512 MB default. `check` runs the JVM tests
   only; it does not package the app for `testNative` or `quarkusIntTest`. The plugin adds no configuration cache
   problems to a Quarkus app; Quarkus 3.20 itself cannot run its tests under the cache, newer versions can.
+
+## Upgrading from 0.1.x
+
+0.2.0 renamed two tasks: `agentCheck` is now Gradle's standard `check`, and `agentFix` is now
+`guardrailsFormat`. The old names still work for now, with a warning. Update the references in `AGENTS.md`,
+`.githooks/pre-push` and `pre-commit`, CI, and any `tasks.named("agentCheck")` in build scripts.
 
 ## Publishing
 
@@ -179,7 +185,7 @@ Releases publish to the Gradle Plugin Portal when a `v*` tag is pushed. It needs
 
 ```sh
 ./gradlew build                          # rules, plugin, unit and functional tests
-(cd example && ./gradlew agentCheck)     # every guardrail on the example repo
+(cd example && ./gradlew check)          # every guardrail on the example repo
 scripts/verify-example-mutations.sh      # each guardrail fails on a real mistake in the example
 ```
 

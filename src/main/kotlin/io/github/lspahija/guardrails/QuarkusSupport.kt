@@ -34,7 +34,7 @@ internal object QuarkusSupport {
     }
 
     /**
-     * Kover's reports depend on every instrumented test task, so koverVerify, and with it agentCheck, would
+     * Kover's reports depend on every instrumented test task, so koverVerify, and with it check, would
      * package the app (quarkusBuild) for testNative and quarkusIntTest. Those test a separate process that Kover
      * cannot measure anyway.
      */

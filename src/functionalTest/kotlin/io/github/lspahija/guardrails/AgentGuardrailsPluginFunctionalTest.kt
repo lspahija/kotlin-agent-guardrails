@@ -59,7 +59,7 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
-    fun `init bootstraps a project that passes agentCheck`() {
+    fun `init bootstraps a project that passes check`() {
         writeGreeter()
         writeGreeterTest()
 
@@ -88,7 +88,7 @@ class AgentGuardrailsPluginFunctionalTest {
             "without toolchains, CI needs only the default JDK:\n$workflow",
         )
 
-        val result = run("agentCheck")
+        val result = run("check")
         listOf(":detekt", ":test", ":archTest", ":koverVerify", ":agentsMdCheck").forEach { task ->
             assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
         }
@@ -332,17 +332,17 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
-    fun `a Quarkus app passes agentCheck, with coverage from QuarkusTest and every source set linted`() {
+    fun `a Quarkus app passes check, with coverage from QuarkusTest and every source set linted`() {
         writeQuarkusApp()
         run("agentGuardrailsInit")
 
-        val result = run("agentCheck")
+        val result = run("check")
         listOf(":detekt", ":test", ":archTest", ":koverVerify").forEach { task ->
             assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
         }
         assertTrue(
             result.task(":quarkusBuild") == null,
-            "agentCheck must not package the app: coverage needs only the JVM tests, not testNative or quarkusIntTest",
+            "check must not package the app: coverage needs only the JVM tests, not testNative or quarkusIntTest",
         )
         assertTrue(
             !result.output.contains("ClassNotFoundException: org.jboss.logmanager.LogManager"),
@@ -391,7 +391,7 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
-    fun `a project building for JDK 25 with a toolchain passes agentCheck while Gradle runs on an older JDK`() {
+    fun `a project building for JDK 25 with a toolchain passes check while Gradle runs on an older JDK`() {
         val jdk25 = System.getenv(JDK_25_ENV)
         assumeTrue(jdk25 != null && Runtime.version().feature() < JDK_25, "needs $JDK_25_ENV and Gradle on JDK < 25")
         assumeTrue(kotlinTargetsJdk25, "Kotlin $kotlinVersion cannot compile for JVM 25 (needs 2.3+)")
@@ -400,7 +400,7 @@ class AgentGuardrailsPluginFunctionalTest {
         writeGreeterTest()
         run("agentGuardrailsInit")
 
-        val result = run("agentCheck", "detektBaseline", "-Porg.gradle.java.installations.fromEnv=$JDK_25_ENV")
+        val result = run("check", "detektBaseline", "-Porg.gradle.java.installations.fromEnv=$JDK_25_ENV")
         listOf(":detekt", ":test", ":archTest", ":koverVerify", ":detektBaseline").forEach { task ->
             assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
         }
@@ -427,7 +427,7 @@ class AgentGuardrailsPluginFunctionalTest {
         val workflow = File(projectDir, ".github/workflows/agent-guardrails.yml").readText()
         assertTrue(
             workflow.contains("java-version: |\n            25\n            21\n") &&
-                workflow.contains("agentCheck -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64,JAVA_HOME_21_X64"),
+                workflow.contains("check -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64,JAVA_HOME_21_X64"),
             "CI must install the JDK 25 toolchain and run Gradle on JDK 21, and tell Gradle where 25 is:\n$workflow",
         )
     }
@@ -529,7 +529,7 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
-    fun `a Quarkus app building for JDK 25 builds and passes agentCheck while Gradle runs on an older JDK`() {
+    fun `a Quarkus app building for JDK 25 builds and passes check while Gradle runs on an older JDK`() {
         val jdk25 = System.getenv(JDK_25_ENV)
         assumeTrue(jdk25 != null && Runtime.version().feature() < JDK_25, "needs $JDK_25_ENV and Gradle on JDK < 25")
         assumeTrue(kotlinTargetsJdk25, "Kotlin $kotlinVersion cannot compile for JVM 25 (needs 2.3+)")
@@ -552,7 +552,7 @@ class AgentGuardrailsPluginFunctionalTest {
         write("src/main/resources/application.properties", "pricing.currency=EUR")
         run("agentGuardrailsInit")
 
-        val result = run("agentCheck", "quarkusBuild", "-Porg.gradle.java.installations.fromEnv=$JDK_25_ENV")
+        val result = run("check", "quarkusBuild", "-Porg.gradle.java.installations.fromEnv=$JDK_25_ENV")
         listOf(":detekt", ":test", ":archTest", ":koverVerify", ":quarkusBuild").forEach { task ->
             assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
         }
@@ -564,13 +564,14 @@ class AgentGuardrailsPluginFunctionalTest {
         writeGreeterTest()
 
         run("agentGuardrailsInit", CONFIGURATION_CACHE)
-        run("agentCheck", CONFIGURATION_CACHE)
-        val reused = run("agentCheck", CONFIGURATION_CACHE)
+        run("check", CONFIGURATION_CACHE)
+        val reused = run("check", CONFIGURATION_CACHE)
         assertTrue(
             reused.output.contains("Configuration cache entry reused"),
-            "a second agentCheck must reuse the configuration cache:\n${reused.output.relevantTail(OUTPUT_TAIL)}",
+            "a second check must reuse the configuration cache:\n${reused.output.relevantTail(OUTPUT_TAIL)}",
         )
-        run("agentFix", "detektBaseline", CONFIGURATION_CACHE)
+        run("guardrailsFormat", "detektBaseline", CONFIGURATION_CACHE)
+        run("agentCheck", "agentFix", CONFIGURATION_CACHE)
     }
 
     @Test
@@ -603,7 +604,7 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
-    fun `agentFix leaves code detekt accepts, trailing commas included`() {
+    fun `guardrailsFormat leaves code detekt accepts, trailing commas included`() {
         val messy =
             """
             package com.acme
@@ -627,12 +628,27 @@ class AgentGuardrailsPluginFunctionalTest {
             """,
         )
         write("src/main/kotlin/com/acme/ProbeTimeout.kt", messy)
-        run("agentFix")
+        run("guardrailsFormat")
         val output = runner("detekt").run().output
         assertTrue(
             !output.contains("BUILD FAILED"),
-            "agentFix must leave nothing for detekt to report:\n${output.relevantTail(OUTPUT_TAIL)}",
+            "guardrailsFormat must leave nothing for detekt to report:\n${output.relevantTail(OUTPUT_TAIL)}",
         )
+    }
+
+    @Test
+    fun `the 0_1 task names still work and name their replacements`() {
+        writeGreeter()
+        writeGreeterTest()
+        run("agentGuardrailsInit")
+
+        val result = run("agentCheck", "agentFix")
+        listOf(":check" to ":agentCheck", ":guardrailsFormat" to ":agentFix").forEach { (task, alias) ->
+            assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$alias must run $task")
+        }
+        listOf("`agentCheck` is deprecated", "Run `./gradlew check`", "Run `./gradlew guardrailsFormat`").forEach {
+            assertTrue(it in result.output, "missing deprecation warning '$it':\n${result.output.relevantTail(OUTPUT_TAIL)}")
+        }
     }
 
     @Test
