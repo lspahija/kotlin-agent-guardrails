@@ -19,6 +19,7 @@ Instructions for coding agents (Codex, Claude Code, Cursor, ...) working on the 
 - `example/` is a consumer repo: `agentGuardrailsInit` output plus one repo-specific rule of each kind.
 - `init-scripts/` holds the enterprise mirror init script, which CI exercises.
 - `BOOTSTRAP.md` is the playbook agents follow to set up a consumer repo. Update it when setup steps change.
+- `CHANGELOG.md` gets an entry for every release, ending with the upgrade steps a consumer repo needs (or "none").
 
 ## Adding a rule
 

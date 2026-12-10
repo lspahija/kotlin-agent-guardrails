@@ -170,11 +170,16 @@ Framework notes:
   only; it does not package the app for `testNative` or `quarkusIntTest`. The plugin adds no configuration cache
   problems to a Quarkus app; Quarkus 3.20 itself cannot run its tests under the cache, newer versions can.
 
-## Upgrading from 0.1.x
+## Upgrade a repo
 
-0.2.0 renamed two tasks: `agentCheck` is now Gradle's standard `check`, and `agentFix` is now
-`guardrailsFormat`. The old names still work for now, with a warning. Update the references in `AGENTS.md`,
-`.githooks/pre-push` and `pre-commit`, CI, and any `tasks.named("agentCheck")` in build scripts.
+[CHANGELOG.md](CHANGELOG.md) lists every release with the upgrade steps for a repo that already uses the
+plugin. Give your agent this prompt:
+
+```text
+Upgrade this repo's kotlin-agent-guardrails plugin to the newest release. Fetch and follow
+https://raw.githubusercontent.com/lspahija/kotlin-agent-guardrails/main/CHANGELOG.md
+then report what you changed.
+```
 
 ## Publishing
 
