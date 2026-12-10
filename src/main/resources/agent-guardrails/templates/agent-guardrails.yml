@@ -19,4 +19,4 @@ jobs:
           java-version: |
 {{javaVersions}}
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew agentCheck{{javaInstallations}}
+      - run: ./gradlew check{{javaInstallations}}

@@ -5,15 +5,15 @@ Keep this file under {{maxAgentsMdLines}} lines; `agentsMdCheck` enforces it.
 
 ## Commands
 
-- `./gradlew agentCheck` runs every guardrail. Run it before you report a task as done. It must pass.
-- `./gradlew agentFix` auto-fixes formatting findings. Run `agentCheck` again afterwards.
+- `./gradlew check` runs every guardrail. Run it before you report a task as done. It must pass.
+- `./gradlew guardrailsFormat` auto-fixes formatting findings. Run `check` again afterwards.
 - `./gradlew test` runs unit tests only. `./gradlew archTest` runs architecture tests only.
-- One-time setup per clone: `git config core.hooksPath .githooks` (detekt on commit, `agentCheck` on push).
+- One-time setup per clone: `git config core.hooksPath .githooks` (detekt on commit, `check` on push).
 
 ## How to work here
 
 - Every failing check names its fix. Fix the root cause. Never weaken, skip, or delete a check to get green.
-- Copy patterns only from code that passes `agentCheck`. If you find an old workaround, do not imitate it.
+- Copy patterns only from code that passes `check`. If you find an old workaround, do not imitate it.
 - Do not write comments inside function bodies. Extract a well-named function or variable instead.
 - Inject `java.time.Clock` instead of reading the wall clock. Never use `Thread.sleep`.
 - A suppression needs `// guardrail: <reason> (expires YYYY-MM-DD)` on the line above and human approval in review.
@@ -39,7 +39,7 @@ does this for you.
 | No console output in production code | detekt `guardrails:ConsoleOutput` |
 | Suppressions carry a reason and an expiry | detekt `guardrails:SuppressionWithoutReason` |
 | No `*Util`, `*Helper`, `*Manager` classes | detekt `guardrails:VagueClassName` |
-| Formatting | detekt-formatting (ktlint); `agentFix` repairs it |
+| Formatting | detekt-formatting (ktlint); `guardrailsFormat` repairs it |
 | Function and class size, complexity, nesting | detekt `complexity` rules |
 | Line coverage at least {{minLineCoverage}}% | Kover `koverVerify` |
 | This file stays short | `agentsMdCheck` |
