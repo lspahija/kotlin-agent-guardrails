@@ -44,9 +44,10 @@ class ArchitectureTest {
         FORBIDDEN_LAYERS.any { layer -> isUnder(importName, layer) } ||
             isForbiddenFramework(importName)
 
-    private fun isForbiddenFramework(importName: String): Boolean =
-        !isUnder(importName, BASE_PACKAGE) &&
-            FORBIDDEN_FRAMEWORKS.any { framework -> isUnder(importName, framework) }
+    private fun isForbiddenFramework(importName: String): Boolean {
+        val ownCode = isUnder(importName, BASE_PACKAGE)
+        return !ownCode && FORBIDDEN_FRAMEWORKS.any { framework -> isUnder(importName, framework) }
+    }
 
     private fun isGrandfathered(path: String): Boolean =
         GRANDFATHERED.any { suffix -> File(path).invariantSeparatorsPath.endsWith(suffix) }
