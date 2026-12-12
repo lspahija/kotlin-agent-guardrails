@@ -32,7 +32,7 @@ grandfathered architecture violations), how to add repo-specific rules, and how 
 | Guardrail | What it does |
 | --- | --- |
 | `./gradlew check` | Gradle's standard check runs every guardrail. Agents run it before saying a task is done. |
-| detekt + ktlint formatting | Stricter complexity limits, zero tolerated issues, `guardrailsFormat` auto-repairs formatting |
+| detekt 2 + ktlint formatting | Stricter complexity limits, zero tolerated issues, `guardrailsFormat` auto-repairs formatting |
 | `guardrails` detekt rule set | Six rules for typical agent mistakes, each message naming the fix (below) |
 | `archTest` suite with Konsist | Architecture rules as tests: domain stays framework-free, code stays under your base package |
 | Kover | Line-coverage floor (default 60%) |
@@ -67,7 +67,7 @@ In each Kotlin module's `build.gradle.kts`:
 ```kotlin
 plugins {
     kotlin("jvm") version "2.1.21"
-    id("io.github.lspahija.agent-guardrails") version "0.2.0"
+    id("io.github.lspahija.agent-guardrails") version "0.3.0"
 }
 
 group = "com.acme.shop"
@@ -148,12 +148,12 @@ mirror, point `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` at
 JDK 17+ and a Kotlin JVM project built with Gradle, with the Gradle wrapper committed (Konsist finds the
 project root by `gradlew`). Maven is not supported. CI tests the oldest and newest supported versions together:
 Gradle 8.14.3 with Kotlin 2.1.21, JDK 17 and Quarkus 3.20 LTS, and Gradle 9.9.3 with Kotlin 2.5.0, JDK 21 and
-Quarkus 4.0. Built on detekt 1.23.8, Konsist 0.18.1 and Kover 0.9.11.
+Quarkus 4.0. CI also runs the guardrails while Gradle itself runs on JDK 25, and a project building for JDK 25
+with a toolchain while Gradle runs on 21.
 
-Gradle itself must run on JDK 17 to 24: detekt 1.23 runs inside Gradle and cannot run on JDK 25+
-([detekt#8714](https://github.com/detekt/detekt/issues/8714); fixed only in detekt 2, still alpha). A project can
-still build for JDK 25 with a Java toolchain; CI tests exactly that. On JDK 25 the plugin fails with the fix:
-`./gradlew updateDaemonJvm --jvm-version=21`.
+Built on detekt 2.0.0-alpha.8, Konsist 0.18.1 and Kover 0.9.11. detekt's maintainers
+[recommend 2.0](https://github.com/detekt/detekt) although it is still an alpha; it supports current Kotlin and
+JDK 25, which 1.23 does not. Plugin releases before 0.3.0 use detekt 1.23.8.
 
 Every task works with Gradle's configuration cache (`--configuration-cache`, or
 `org.gradle.configuration-cache=true`), and CI checks that a second run reuses the cache.

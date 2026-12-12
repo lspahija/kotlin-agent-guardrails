@@ -1,11 +1,11 @@
 package com.example.shop.rules
 
-import io.gitlab.arturbosch.detekt.api.Config
-import io.gitlab.arturbosch.detekt.api.RuleSet
-import io.gitlab.arturbosch.detekt.api.RuleSetProvider
+import dev.detekt.api.RuleSet
+import dev.detekt.api.RuleSetId
+import dev.detekt.api.RuleSetProvider
 
 class ShopRuleSetProvider : RuleSetProvider {
-    override val ruleSetId: String = "shop"
+    override val ruleSetId = RuleSetId("shop")
 
-    override fun instance(config: Config): RuleSet = RuleSet(ruleSetId, listOf(MoneyAsDouble(config)))
+    override fun instance(): RuleSet = RuleSet(ruleSetId, listOf(::MoneyAsDouble))
 }

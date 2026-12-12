@@ -9,10 +9,10 @@ kotlin {
 }
 
 dependencies {
-    compileOnly("io.gitlab.arturbosch.detekt:detekt-api:$detektVersion")
+    compileOnly("dev.detekt:detekt-api:$detektVersion")
 
-    testImplementation("io.gitlab.arturbosch.detekt:detekt-api:$detektVersion")
-    testImplementation("io.gitlab.arturbosch.detekt:detekt-test:$detektVersion")
+    testImplementation("dev.detekt:detekt-api:$detektVersion")
+    testImplementation("dev.detekt:detekt-test:$detektVersion")
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

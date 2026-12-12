@@ -1,8 +1,7 @@
 # agent-guardrails defaults, layered on top of detekt's default config.
 # A project can override any of this in config/detekt/detekt.yml.
-
-build:
-  maxIssues: 0
+# Every finding fails the build: detekt 2 fails on severity Error, the default for every rule.
+# The complexity limits are the largest value still accepted (detekt 2's `allowed...` keys).
 
 config:
   validation: true
@@ -30,18 +29,18 @@ naming:
 
 complexity:
   LongMethod:
-    threshold: 40
+    allowedLines: 39
   LargeClass:
-    threshold: 400
+    allowedLines: 399
   CyclomaticComplexMethod:
-    threshold: 10
+    allowedComplexity: 9
   NestedBlockDepth:
-    threshold: 3
+    allowedDepth: 2
   LongParameterList:
-    functionThreshold: 6
-    constructorThreshold: 8
+    allowedFunctionParameters: 5
+    allowedConstructorParameters: 7
   ComplexCondition:
-    threshold: 3
+    allowedConditions: 2
 
 style:
   ForbiddenComment:
@@ -52,9 +51,11 @@ style:
     maxLineLength: 120
   ReturnCount:
     max: 3
-  UnusedPrivateMember:
+  UnusedPrivateFunction:
     active: true
-  UnusedImports:
+  UnusedVariable:
+    active: true
+  UnusedImport:
     active: true
 
 exceptions:
@@ -65,7 +66,7 @@ exceptions:
   TooGenericExceptionThrown:
     active: true
 
-formatting:
+ktlint:
   # style:MaxLineLength already reports every long line; this would report each one a second time.
   MaximumLineLength:
     active: false

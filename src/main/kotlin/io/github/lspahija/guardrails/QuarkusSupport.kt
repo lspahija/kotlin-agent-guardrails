@@ -51,9 +51,9 @@ internal object QuarkusSupport {
     }
 
     /**
-     * Quarkus forks its build and code generation workers on the JVM Gradle runs on. detekt 1.23 keeps
-     * Gradle on JDK 24 or older, so a project building for JDK 25 with a toolchain would fail in
-     * quarkusBuild with UnsupportedClassVersionError. Run those workers on the project's toolchain instead.
+     * Quarkus forks its build and code generation workers on the JVM Gradle runs on, so a project building for a
+     * newer JDK than Gradle's (JDK 25 with Gradle on 21, say) would fail in quarkusBuild with
+     * UnsupportedClassVersionError. Run those workers on the project's toolchain instead.
      * The action is added when Quarkus is applied, so fork options the build script sets later still win.
      */
     private fun forkQuarkusOnToolchain(project: Project) {

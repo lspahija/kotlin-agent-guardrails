@@ -1,6 +1,6 @@
 package com.example.shop.rules
 
-import io.gitlab.arturbosch.detekt.test.lint
+import dev.detekt.test.lint
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

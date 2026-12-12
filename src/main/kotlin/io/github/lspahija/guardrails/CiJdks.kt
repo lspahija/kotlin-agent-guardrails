@@ -6,7 +6,8 @@ import java.util.Properties
 
 /**
  * The JDKs a CI job must install to run this build: every toolchain the modules ask for, plus the JDK
- * Gradle runs on, which comes last so setup-java makes it JAVA_HOME.
+ * Gradle runs on, which comes last so setup-java makes it JAVA_HOME. For toolchains past 24, Gradle runs on 21:
+ * Gradle releases before 9.1 cannot run on JDK 25.
  */
 internal object CiJdks {
     private const val DEFAULT_JDK = 17

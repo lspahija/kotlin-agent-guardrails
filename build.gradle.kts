@@ -29,7 +29,7 @@ val kotlinPluginForFunctionalTests: Configuration = configurations.create("kotli
 }
 
 dependencies {
-    implementation("io.gitlab.arturbosch.detekt:detekt-gradle-plugin:$detektVersion")
+    implementation("dev.detekt:detekt-gradle-plugin:$detektVersion")
     implementation("org.jetbrains.kotlinx:kover-gradle-plugin:$koverVersion")
     bundledRules(project(":detekt-rules"))
     kotlinPluginForFunctionalTests("org.jetbrains.kotlin:kotlin-gradle-plugin:$testKotlinVersion")

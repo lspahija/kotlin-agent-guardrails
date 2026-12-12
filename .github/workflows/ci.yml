@@ -36,7 +36,7 @@ jobs:
       - name: Build plugin, rule tests and functional tests
         run: ./gradlew build --stacktrace $JDKS ${{ matrix.test-versions }}
 
-      - name: Prove detekt names the fix when Gradle runs on JDK 25
+      - name: Prove the guardrails run while Gradle runs on JDK 25
         if: matrix.versions == 'newest'
         run: ./gradlew functionalTest --tests '*JDK 25*' -PtestJavaVersion=25 --stacktrace $JDKS
 

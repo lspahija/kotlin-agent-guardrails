@@ -16,6 +16,50 @@ the changes a repo that already uses the plugin must make. GitHub releases carry
 5. Commit the upgrade on its own and report: the old and new versions, what each step changed, and anything you
    could not do.
 
+## 0.3.0 (unreleased)
+
+detekt 2.0.0-alpha.8 replaces 1.23.8. detekt's maintainers recommend 2.0 although it is still an alpha: it
+supports current Kotlin (1.23.8 was built against Kotlin 2.0) and runs while Gradle runs on JDK 25.
+
+- The guardrails run while Gradle itself runs on JDK 25. The JDK 25 error that named
+  `updateDaemonJvm --jvm-version=21` is gone, and detekt's JVM target is no longer capped.
+- The default config uses detekt 2's names (`ktlint` rule set, `allowed...` limits, `UnusedImport`,
+  `UnusedPrivateFunction`) with the same limits as before.
+- detekt's ktlint rules add trailing commas to multi-line lists by default.
+
+**Upgrade steps**
+
+1. Regenerate every baseline. 1.x entries no longer match, so every finding they hid would fail `check`:
+   `./gradlew detektBaseline`, then commit the new `baseline.xml` files. Report the entry count per rule
+   before and after; it should stay roughly the same. If a rule gains many new entries, say which.
+2. Port `config/detekt/detekt.yml` (root and per module) with detekt's
+   [migration guide](https://detekt.dev/docs/next/introduction/migration):
+   - `formatting:` becomes `ktlint:`, and its `android` flag becomes `code_style`;
+   - `threshold` keys become `allowed...` keys holding the old value minus one, e.g. `LongMethod: threshold: 60`
+     becomes `allowedLines: 59`;
+   - renamed rules: `UnusedImports` is `UnusedImport`, `UnusedPrivateMember` is split into
+     `UnusedPrivateFunction` and `UnusedVariable`, and others listed in the guide;
+   - renamed keys, e.g. `ForbiddenImport`'s `imports` is `forbiddenImports`;
+   - a top-level `build:` block (`maxIssues`) is gone: every finding already fails the build.
+   `./gradlew detekt` names any key it does not recognise.
+3. Port a local rule module (`repo-rules`) to `dev.detekt:detekt-api` and `dev.detekt:detekt-test` at the same
+   version:
+   - pass the description to `Rule(config, "...")` and delete the `issue` override;
+   - report `Finding(entity, message)` instead of `CodeSmell(issue, entity, message)`;
+   - make the provider return `RuleSet(RuleSetId("..."), listOf(::MyRule))` from `instance()`;
+   - rename `META-INF/services/io.gitlab.arturbosch.detekt.api.RuleSetProvider` to
+     `dev.detekt.api.RuleSetProvider`;
+   - change imports from `io.gitlab.arturbosch.detekt` to `dev.detekt`, and `org.jetbrains.kotlin.com.intellij`
+     to `com.intellij`.
+   The plugin repo's `example/repo-rules` shows the result.
+4. Rename `formatting` to `ktlint` and `detekt-formatting (ktlint)` to `detekt's ktlint rules` in `AGENTS.md`
+   and other docs, and `@Suppress` annotations that name renamed rules.
+5. Run `./gradlew guardrailsFormat`, then `check`. If formatting changed many files (mostly trailing commas),
+   commit that on its own. To keep the old style instead, turn off `ktlint: TrailingCommaOnCallSite` and
+   `TrailingCommaOnDeclarationSite`.
+6. If Gradle was moved to JDK 21 only for detekt (`gradle/gradle-daemon-jvm.properties`), you may move it back;
+   nothing requires it.
+
 ## 0.2.0 (2026-12-10)
 
 `agentCheck` read as a check an agent performs, when it only runs the deterministic guardrails.
