@@ -66,7 +66,7 @@ class ArchitectureTest {
          * suffixes such as "src/main/kotlin/com/acme/domain/LegacyDao.kt". New violations
          * still fail. Only ever shrink this.
          */
-        val GRANDFATHERED = setOf<String>()
+        val GRANDFATHERED = emptySet<String>()
 
         const val DOMAIN_PACKAGE = "$BASE_PACKAGE.domain"
 

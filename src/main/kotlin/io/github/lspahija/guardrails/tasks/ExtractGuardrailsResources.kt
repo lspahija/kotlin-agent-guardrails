@@ -3,18 +3,26 @@ package io.github.lspahija.guardrails.tasks
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 
 /**
  * Copies the bundled detekt rules jar and default config out of the plugin jar so detekt can use them.
  * Always runs (it is a cheap copy) so a plugin upgrade is picked up without a clean build.
+ *
+ * The rules jar goes to one path per jar content under the Gradle user home, shared by every module and build.
+ * detekt keeps one class loader per distinct plugin classpath for the life of the Gradle daemon, and with type
+ * resolution each loader holds the whole Kotlin Analysis API; a jar per module ran the daemon out of Metaspace.
  */
 @DisableCachingByDefault(because = "Copies two files out of the plugin jar; a cache lookup costs more.")
 abstract class ExtractGuardrailsResources : DefaultTask() {
-    @get:OutputFile
+    @get:Internal
     abstract val rulesJar: RegularFileProperty
 
     @get:OutputFile
@@ -26,14 +34,34 @@ abstract class ExtractGuardrailsResources : DefaultTask() {
 
     @TaskAction
     fun extract() {
-        copyResource("detekt-rules.jar", rulesJar.get().asFile)
-        copyResource("detekt.yml", detektConfig.get().asFile)
+        writeShared(resourceBytes(RULES_JAR), rulesJar.get().asFile)
+        val config = detektConfig.get().asFile
+        config.parentFile.mkdirs()
+        config.writeBytes(resourceBytes("detekt.yml"))
     }
 
-    private fun copyResource(name: String, target: File) {
-        val stream = ExtractGuardrailsResources::class.java.getResourceAsStream("/agent-guardrails/$name")
-            ?: throw GradleException("agent-guardrails: bundled resource '$name' is missing from the plugin jar.")
-        target.parentFile.mkdirs()
-        stream.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+    companion object {
+        private const val RULES_JAR = "detekt-rules.jar"
+        private const val HASH_LENGTH = 16
+
+        /** Where the bundled rules jar lives: the same path for the same jar content, in every build. */
+        fun sharedRulesJar(gradleUserHome: File): File {
+            val hash = MessageDigest.getInstance("SHA-256").digest(resourceBytes(RULES_JAR))
+                .joinToString("") { "%02x".format(it) }
+                .take(HASH_LENGTH)
+            return gradleUserHome.resolve("caches/agent-guardrails/$hash/$RULES_JAR")
+        }
+
+        private fun writeShared(bytes: ByteArray, target: File) {
+            if (target.isFile && target.length() == bytes.size.toLong()) return
+            target.parentFile.mkdirs()
+            val temp = File.createTempFile(RULES_JAR, ".tmp", target.parentFile)
+            temp.writeBytes(bytes)
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        }
+
+        private fun resourceBytes(name: String): ByteArray =
+            ExtractGuardrailsResources::class.java.getResourceAsStream("/agent-guardrails/$name")?.use { it.readBytes() }
+                ?: throw GradleException("agent-guardrails: bundled resource '$name' is missing from the plugin jar.")
     }
 }

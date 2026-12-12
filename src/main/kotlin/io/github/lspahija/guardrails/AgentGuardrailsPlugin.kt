@@ -97,7 +97,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
     private fun configureKotlinProject(project: Project, extension: AgentGuardrailsExtension) {
         val resources = project.tasks.register("extractAgentGuardrails", ExtractGuardrailsResources::class.java) {
             val dir = project.layout.buildDirectory.dir("agent-guardrails")
-            rulesJar.set(dir.map { it.file("detekt-rules.jar") })
+            rulesJar.set(ExtractGuardrailsResources.sharedRulesJar(project.gradle.gradleUserHomeDir))
             detektConfig.set(dir.map { it.file("detekt.yml") })
         }
         configureDetekt(project, resources)
@@ -109,7 +109,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
     private fun configureDetekt(project: Project, resources: TaskProvider<ExtractGuardrailsResources>) {
         project.pluginManager.apply(DetektPlugin::class.java)
         project.dependencies.add(DETEKT_PLUGINS, "dev.detekt:detekt-rules-ktlint-wrapper:${Versions.DETEKT}")
-        project.dependencies.add(DETEKT_PLUGINS, project.files(resources.flatMap { it.rulesJar }))
+        project.dependencies.add(DETEKT_PLUGINS, project.files(resources.flatMap { it.rulesJar }).builtBy(resources))
 
         project.configurations.matching { it.name == "detekt" }.configureEach {
             resolutionStrategy.eachDependency {
