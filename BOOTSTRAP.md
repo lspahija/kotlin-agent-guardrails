@@ -174,8 +174,12 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
   loosened rules, so keep the repo's own:
   - `max_line_length` in `.editorconfig`: set `style: MaxLineLength: maxLineLength:` to the same value in
     `config/detekt/detekt.yml`. Tightening it rewraps most files; leave that to the human.
-  - `ktlint_code_style` in `.editorconfig`: set `ktlint: code_style:` to the same value (`ktlint_official`,
-    `intellij_idea` or `android_studio`).
+  - `ktlint_code_style` in `.editorconfig` (ktlint's default since 1.0 is `ktlint_official`): set
+    `ktlint: code_style:` to the same value. detekt's ktlint rules do not read it from `.editorconfig`, and
+    without it they reformat to `intellij_idea`. For `ktlint_official`, also set the rules whose detekt defaults
+    override the style: `ClassSignature: forceMultilineWhenParameterCountGreaterOrEqualThan: '1'` (a string) and
+    `FunctionSignature: forceMultilineWhenParameterCountGreaterOrEqualThan: 2` plus
+    `functionBodyExpressionWrapping: 'multiline'`.
   - Trailing commas: detekt's ktlint adds them to multi-line lists by default. If the repo's code has none, turn
     off `ktlint: TrailingCommaOnCallSite` and `TrailingCommaOnDeclarationSite`.
   - `ktlint_standard_<rule> = disabled` lines: detekt's ktlint ignores them. Switch the same rule off under

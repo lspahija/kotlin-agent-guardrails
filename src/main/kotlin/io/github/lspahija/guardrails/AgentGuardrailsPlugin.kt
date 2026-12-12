@@ -140,6 +140,12 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         }
         registerDeprecatedAlias(project, "agentFix", FORMAT)
 
+        val analysisClasspath = analysisClasspath(project)
+        project.tasks.named("detekt", Detekt::class.java) { libraries.setFrom(analysisClasspath) }
+        project.tasks.named("detektBaseline", DetektCreateBaselineTask::class.java) {
+            classpath.setFrom(analysisClasspath)
+        }
+
         project.tasks.named("test") { mustRunAfter("detekt") }
         project.tasks.withType(Detekt::class.java).configureEach {
             mustRunAfter(project.tasks.withType(DetektCreateBaselineTask::class.java))
@@ -165,6 +171,19 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         detektClasspath.setFrom(project.configurations.getByName("detekt"))
         pluginClasspath.setFrom(project.configurations.getByName(DETEKT_PLUGINS))
     }
+
+    /**
+     * The compiled classes and compile classpath of every source set. detekt 2 runs a task without a classpath in
+     * light mode, which silently skips every rule that needs the Analysis API (LongParameterList, UnusedImport,
+     * UnusedParameter, ...). With it, `detekt` and `detektBaseline` run every rule, across all source sets.
+     */
+    private fun analysisClasspath(project: Project): FileCollection = project.files(
+        project.provider {
+            project.extensions.getByType(SourceSetContainer::class.java).flatMap { sourceSet ->
+                listOf(sourceSet.output.classesDirs, sourceSet.compileClasspath)
+            }
+        },
+    )
 
     /**
      * Every source set's Kotlin and Java directories, so source sets other plugins add (Quarkus's

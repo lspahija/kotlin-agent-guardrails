@@ -67,7 +67,7 @@ In each Kotlin module's `build.gradle.kts`:
 ```kotlin
 plugins {
     kotlin("jvm") version "2.1.21"
-    id("io.github.lspahija.agent-guardrails") version "0.3.0"
+    id("io.github.lspahija.agent-guardrails") version "0.3.1"
 }
 
 group = "com.acme.shop"
