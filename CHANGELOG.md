@@ -16,7 +16,7 @@ the changes a repo that already uses the plugin must make. GitHub releases carry
 5. Commit the upgrade on its own and report: the old and new versions, what each step changed, and anything you
    could not do.
 
-## 0.3.1 (unreleased)
+## 0.3.1 (2026-12-12)
 
 0.3.0 silently stopped running about 50 default rules. detekt 2 runs a task without a classpath in "light" mode,
 which skips every rule that needs type information (the Analysis API) without a warning: `LongParameterList`,
