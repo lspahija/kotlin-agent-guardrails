@@ -39,7 +39,7 @@ does this for you.
 | No console output in production code | detekt `guardrails:ConsoleOutput` |
 | Suppressions carry a reason and an expiry | detekt `guardrails:SuppressionWithoutReason` |
 | No `*Util`, `*Helper`, `*Manager` classes | detekt `guardrails:VagueClassName` |
-| Formatting | detekt-formatting (ktlint); `guardrailsFormat` repairs it |
+| Formatting | detekt's ktlint rules; `guardrailsFormat` repairs them |
 | Function and class size, complexity, nesting | detekt `complexity` rules |
 | Line coverage at least {{minLineCoverage}}% | Kover `koverVerify` |
 | This file stays short | `agentsMdCheck` |

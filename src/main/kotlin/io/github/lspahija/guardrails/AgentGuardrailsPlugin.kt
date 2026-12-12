@@ -3,14 +3,13 @@ package io.github.lspahija.guardrails
 import io.github.lspahija.guardrails.tasks.AgentGuardrailsInit
 import io.github.lspahija.guardrails.tasks.AgentsMdCheck
 import io.github.lspahija.guardrails.tasks.ExtractGuardrailsResources
-import io.gitlab.arturbosch.detekt.Detekt
-import io.gitlab.arturbosch.detekt.DetektCreateBaselineTask
-import io.gitlab.arturbosch.detekt.DetektPlugin
-import io.gitlab.arturbosch.detekt.extensions.DetektExtension
-import io.gitlab.arturbosch.detekt.getSupportedKotlinVersion
+import dev.detekt.gradle.Detekt
+import dev.detekt.gradle.DetektCreateBaselineTask
+import dev.detekt.gradle.extensions.DetektExtension
+import dev.detekt.gradle.plugin.DetektPlugin
+import dev.detekt.gradle.plugin.getSupportedKotlinVersion
 import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 import org.gradle.api.Action
-import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.Task
@@ -109,7 +108,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
 
     private fun configureDetekt(project: Project, resources: TaskProvider<ExtractGuardrailsResources>) {
         project.pluginManager.apply(DetektPlugin::class.java)
-        project.dependencies.add(DETEKT_PLUGINS, "io.gitlab.arturbosch.detekt:detekt-formatting:${Versions.DETEKT}")
+        project.dependencies.add(DETEKT_PLUGINS, "dev.detekt:detekt-rules-ktlint-wrapper:${Versions.DETEKT}")
         project.dependencies.add(DETEKT_PLUGINS, project.files(resources.flatMap { it.rulesJar }))
 
         project.configurations.matching { it.name == "detekt" }.configureEach {
@@ -122,11 +121,11 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         val sources = sourceDirs(project)
 
         project.extensions.configure(DetektExtension::class.java) {
-            buildUponDefaultConfig = true
-            parallel = true
+            buildUponDefaultConfig.set(true)
+            parallel.set(true)
             config.setFrom(configFiles)
             source.setFrom(sources)
-            baseline = project.file("config/detekt/baseline.xml")
+            baseline.set(project.layout.projectDirectory.file("config/detekt/baseline.xml"))
         }
 
         project.tasks.register("${FORMAT}FirstPass", Detekt::class.java) {
@@ -143,19 +142,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
 
         project.tasks.named("test") { mustRunAfter("detekt") }
         project.tasks.withType(Detekt::class.java).configureEach {
-            doFirst(FailOnUnsupportedGradleJdk)
             mustRunAfter(project.tasks.withType(DetektCreateBaselineTask::class.java))
-        }
-        project.tasks.withType(DetektCreateBaselineTask::class.java).configureEach {
-            doFirst(FailOnUnsupportedGradleJdk)
-        }
-        project.afterEvaluate {
-            project.tasks.withType(Detekt::class.java).configureEach {
-                cappedJvmTarget { jvmTarget }?.let { jvmTarget = it }
-            }
-            project.tasks.withType(DetektCreateBaselineTask::class.java).configureEach {
-                cappedJvmTarget { jvmTarget }?.let { jvmTarget = it }
-            }
         }
     }
 
@@ -170,24 +157,13 @@ class AgentGuardrailsPlugin : Plugin<Project> {
     }
 
     private fun Detekt.configureAutoCorrect(project: Project, configFiles: FileCollection, sources: FileCollection) {
-        autoCorrect = true
-        ignoreFailures = true
-        buildUponDefaultConfig = true
+        autoCorrect.set(true)
+        ignoreFailures.set(true)
+        buildUponDefaultConfig.set(true)
         config.setFrom(configFiles)
         setSource(sources)
         detektClasspath.setFrom(project.configurations.getByName("detekt"))
         pluginClasspath.setFrom(project.configurations.getByName(DETEKT_PLUGINS))
-    }
-
-    /**
-     * detekt derives --jvm-target from the Java toolchain, but its embedded Kotlin compiler rejects targets
-     * newer than 22, so a project building for JDK 23+ would fail every detekt task, detektBaseline included.
-     * detekt only uses the target for type resolution, so capping it changes no findings. Returns the capped
-     * target, or null to leave the task alone (no target set, or one detekt accepts).
-     */
-    private fun cappedJvmTarget(read: () -> String): String? {
-        val target = runCatching(read).getOrNull()?.toIntOrNull() ?: return null
-        return if (target > MAX_DETEKT_JVM_TARGET) MAX_DETEKT_JVM_TARGET.toString() else null
     }
 
     /**
@@ -300,30 +276,9 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         const val FORMAT = "guardrailsFormat"
         const val PLUGIN_ID = "io.github.lspahija.agent-guardrails"
         const val KOTLIN_GROUP = "org.jetbrains.kotlin"
-        const val MAX_DETEKT_JVM_TARGET = 22
         const val DEFAULT_MIN_LINE_COVERAGE = 60
         const val DEFAULT_MAX_AGENTS_MD_LINES = 150
         const val DEFAULT_BASE_PACKAGE = "com.example"
-    }
-}
-
-/**
- * detekt 1.23 runs inside the Gradle JVM, and its embedded Kotlin compiler cannot parse Java 25+ version
- * strings (detekt/detekt#8714; fixed only in detekt 2). Fail with the fix instead of a bare version string.
- */
-internal object FailOnUnsupportedGradleJdk : Action<Task> {
-    private const val MAX_GRADLE_JDK = 24
-
-    override fun execute(task: Task) {
-        val jdk = Runtime.version().feature()
-        if (jdk > MAX_GRADLE_JDK) {
-            throw GradleException(
-                "agent-guardrails: detekt 1.23 cannot run while Gradle runs on JDK $jdk (it fails to parse Java " +
-                    "25+ versions). Fix: run Gradle on JDK 21 with `./gradlew updateDaemonJvm --jvm-version=21`, " +
-                    "which writes gradle/gradle-daemon-jvm.properties. The project can still build for JDK $jdk " +
-                    "with `kotlin { jvmToolchain($jdk) }`.",
-            )
-        }
     }
 }
 

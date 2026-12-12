@@ -1,12 +1,9 @@
 package io.github.lspahija.guardrails.rules
 
-import io.gitlab.arturbosch.detekt.api.CodeSmell
-import io.gitlab.arturbosch.detekt.api.Config
-import io.gitlab.arturbosch.detekt.api.Debt
-import io.gitlab.arturbosch.detekt.api.Entity
-import io.gitlab.arturbosch.detekt.api.Issue
-import io.gitlab.arturbosch.detekt.api.Rule
-import io.gitlab.arturbosch.detekt.api.Severity
+import dev.detekt.api.Config
+import dev.detekt.api.Entity
+import dev.detekt.api.Finding
+import dev.detekt.api.Rule
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 
@@ -15,14 +12,10 @@ import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
  *
  * Code that reads the clock directly cannot be tested deterministically. `Instant.now(clock)` is allowed.
  */
-class WallClockAccess(config: Config = Config.empty) : Rule(config) {
-    override val issue = Issue(
-        javaClass.simpleName,
-        Severity.Defect,
-        "Direct wall-clock reads make behavior nondeterministic and untestable.",
-        Debt.TEN_MINS,
-    )
-
+class WallClockAccess(config: Config = Config.empty) : Rule(
+    config,
+    "Direct wall-clock reads make behavior nondeterministic and untestable.",
+) {
     override fun visitDotQualifiedExpression(expression: KtDotQualifiedExpression) {
         super.visitDotQualifiedExpression(expression)
         val call = expression.selectorExpression as? KtCallExpression ?: return
@@ -35,7 +28,7 @@ class WallClockAccess(config: Config = Config.empty) : Rule(config) {
             else -> false
         }
         if (readsClock) {
-            report(CodeSmell(issue, Entity.from(expression), "`${expression.text}` reads the wall clock. $FIX"))
+            report(Finding(Entity.from(expression), "`${expression.text}` reads the wall clock. $FIX"))
         }
     }
 

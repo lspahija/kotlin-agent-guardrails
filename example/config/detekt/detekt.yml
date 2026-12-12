@@ -6,7 +6,7 @@ style:
     maxLineLength: 100
   ForbiddenImport:
     active: true
-    imports:
+    forbiddenImports:
       - value: 'java.util.Date'
         reason: 'Use java.time.Instant from the injected Clock.'
       - value: 'java.util.Calendar'

@@ -1,21 +1,21 @@
 package io.github.lspahija.guardrails.rules
 
-import io.gitlab.arturbosch.detekt.api.Config
-import io.gitlab.arturbosch.detekt.api.RuleSet
-import io.gitlab.arturbosch.detekt.api.RuleSetProvider
+import dev.detekt.api.RuleSet
+import dev.detekt.api.RuleSetId
+import dev.detekt.api.RuleSetProvider
 
 class GuardrailsRuleSetProvider : RuleSetProvider {
-    override val ruleSetId: String = RULE_SET_ID
+    override val ruleSetId = RuleSetId(RULE_SET_ID)
 
-    override fun instance(config: Config): RuleSet = RuleSet(
+    override fun instance(): RuleSet = RuleSet(
         ruleSetId,
         listOf(
-            CommentInFunctionBody(config),
-            WallClockAccess(config),
-            ThreadSleep(config),
-            ConsoleOutput(config),
-            SuppressionWithoutReason(config),
-            VagueClassName(config),
+            ::CommentInFunctionBody,
+            ::WallClockAccess,
+            ::ThreadSleep,
+            ::ConsoleOutput,
+            ::SuppressionWithoutReason,
+            ::VagueClassName,
         ),
     )
 

@@ -407,19 +407,20 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
-    fun `detekt names the fix when Gradle runs on JDK 25`() {
+    fun `detekt runs while Gradle runs on JDK 25`() {
         assumeTrue(Runtime.version().feature() >= JDK_25, "only meaningful when Gradle runs on JDK 25+")
         writeGreeter()
+        writeGreeterTest()
+        run("agentGuardrailsInit")
 
-        val output = runAndFail("detekt").output
-        assertTrue(
-            output.contains("updateDaemonJvm --jvm-version=21"),
-            "detekt on JDK 25 must fail with the fix, not a bare version string:\n${output.relevantTail(OUTPUT_TAIL)}",
-        )
+        val result = run("check", "detektBaseline", "guardrailsFormat")
+        listOf(":detekt", ":detektBaseline", ":guardrailsFormat").forEach { task ->
+            assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$task did not run successfully")
+        }
     }
 
     @Test
-    fun `init's CI workflow installs every JDK the build needs, with Gradle on one detekt supports`() {
+    fun `init's CI workflow installs every JDK the build needs`() {
         File(projectDir, "build.gradle.kts").appendText("\nkotlin {\n    jvmToolchain(25)\n}\n")
 
         run("agentGuardrailsInit")
@@ -524,7 +525,7 @@ class AgentGuardrailsPluginFunctionalTest {
         assertTrue(output.contains("MaxLineLength"), "no long-line finding:\n${output.relevantTail(OUTPUT_TAIL)}")
         assertTrue(
             !output.contains("MaximumLineLength"),
-            "formatting:MaximumLineLength duplicates style:MaxLineLength:\n${output.relevantTail(OUTPUT_TAIL)}",
+            "ktlint:MaximumLineLength duplicates style:MaxLineLength:\n${output.relevantTail(OUTPUT_TAIL)}",
         )
     }
 
@@ -620,7 +621,7 @@ class AgentGuardrailsPluginFunctionalTest {
         write(
             "config/detekt/detekt.yml",
             """
-            formatting:
+            ktlint:
               TrailingCommaOnCallSite:
                 active: true
               TrailingCommaOnDeclarationSite:

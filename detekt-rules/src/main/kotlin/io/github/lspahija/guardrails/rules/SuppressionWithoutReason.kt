@@ -1,12 +1,9 @@
 package io.github.lspahija.guardrails.rules
 
-import io.gitlab.arturbosch.detekt.api.CodeSmell
-import io.gitlab.arturbosch.detekt.api.Config
-import io.gitlab.arturbosch.detekt.api.Debt
-import io.gitlab.arturbosch.detekt.api.Entity
-import io.gitlab.arturbosch.detekt.api.Issue
-import io.gitlab.arturbosch.detekt.api.Rule
-import io.gitlab.arturbosch.detekt.api.Severity
+import dev.detekt.api.Config
+import dev.detekt.api.Entity
+import dev.detekt.api.Finding
+import dev.detekt.api.Rule
 import org.jetbrains.kotlin.psi.KtAnnotationEntry
 
 /**
@@ -15,14 +12,10 @@ import org.jetbrains.kotlin.psi.KtAnnotationEntry
  *
  * Without this, an agent that cannot satisfy a check simply suppresses it.
  */
-class SuppressionWithoutReason(config: Config = Config.empty) : Rule(config) {
-    override val issue = Issue(
-        javaClass.simpleName,
-        Severity.Maintainability,
-        "Suppressions must state a reason and an expiry date so they cannot become permanent workarounds.",
-        Debt.FIVE_MINS,
-    )
-
+class SuppressionWithoutReason(config: Config = Config.empty) : Rule(
+    config,
+    "Suppressions must state a reason and an expiry date so they cannot become permanent workarounds.",
+) {
     override fun visitAnnotationEntry(annotationEntry: KtAnnotationEntry) {
         super.visitAnnotationEntry(annotationEntry)
         if (annotationEntry.shortName?.asString() !in SUPPRESS_ANNOTATIONS) return
@@ -37,7 +30,7 @@ class SuppressionWithoutReason(config: Config = Config.empty) : Rule(config) {
                 "Suppression expired on ${directive.expiry}. Fix the underlying finding and delete the " +
                     "suppression, or get a human to approve a new expiry date."
         }
-        report(CodeSmell(issue, Entity.from(annotationEntry), message))
+        report(Finding(Entity.from(annotationEntry), message))
     }
 
     private fun surroundingLines(annotationEntry: KtAnnotationEntry): String {
