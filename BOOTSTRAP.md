@@ -188,6 +188,10 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
   detekt bundles its own ktlint, which can still differ from the repo's version in a few places (indentation
   of supertype call arguments, say). List anything you could not carry over. Update docs that name the removed
   tasks (`ktlintCheck`, `ktlintFormat` in README or CONTRIBUTING) to `detekt` and `guardrailsFormat`.
+- **Gradle daemon memory:** detekt runs inside the Gradle daemon with the Kotlin Analysis API, which needs more
+  Metaspace than Gradle's default 384 MB. Make sure `gradle.properties` has `org.gradle.jvmargs` with
+  `-XX:MaxMetaspaceSize=1g` or more (add `org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8`
+  if the line is missing; keep the repo's other flags).
 - **Internal mirrors:** the plugin declares no repositories. In 2b the plugin build itself also needs the mirror:
   use [`init-scripts/enterprise-mirror.init.gradle.kts`](init-scripts/enterprise-mirror.init.gradle.kts).
 

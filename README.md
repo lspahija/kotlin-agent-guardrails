@@ -155,6 +155,10 @@ Built on detekt 2.0.0-alpha.8, Konsist 0.18.1 and Kover 0.9.11. detekt's maintai
 [recommend 2.0](https://github.com/detekt/detekt) although it is still an alpha; it supports current Kotlin and
 JDK 25, which 1.23 does not. Plugin releases before 0.3.0 use detekt 1.23.8.
 
+detekt runs inside the Gradle daemon with the Kotlin Analysis API, so give the daemon at least 1 GB of
+Metaspace: `org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g` in `gradle.properties`. Gradle's default of
+384 MB runs out after a few runs ("OutOfMemoryError: Metaspace").
+
 Every task works with Gradle's configuration cache (`--configuration-cache`, or
 `org.gradle.configuration-cache=true`), and CI checks that a second run reuses the cache.
 

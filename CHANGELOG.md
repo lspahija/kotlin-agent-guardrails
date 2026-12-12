@@ -29,12 +29,17 @@ which skips every rule that needs type information (the Analysis API) without a 
 - The bundled rules jar now lives at one path under the Gradle user home, shared by every module, so detekt
   keeps one class loader per daemon instead of one per module. With type resolution, a loader per module ran
   the Gradle daemon out of Metaspace.
+- detekt runs inside the Gradle daemon, and the Analysis API needs more Metaspace than Gradle's default 384 MB
+  once detekt has run a few times in one daemon ("OutOfMemoryError: Metaspace").
 - The starter architecture test declares `GRANDFATHERED = emptySet<String>()`; `UseEmptyCounterpart`, one of
   the rules that runs again, flags the old `setOf<String>()`.
 
 **Upgrade steps**
 
-1. Run `./gradlew check`. Rules that 0.3.0 skipped run again, so findings appear that the 0.3.0 baseline does
+1. Give the Gradle daemon room for the Analysis API. In `gradle.properties`, make sure `org.gradle.jvmargs` sets
+   `-XX:MaxMetaspaceSize=1g` or more; if the line is missing, add
+   `org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8`. Keep any other flags it has.
+2. Run `./gradlew check`. Rules that 0.3.0 skipped run again, so findings appear that the 0.3.0 baseline does
    not hold. Regenerate the baselines with `./gradlew detektBaseline` and report the entries per rule that came
    back. If you are coming from 0.2.x, the 0.3.0 steps below already regenerate them with this version.
    Fix rather than baseline what is trivial to fix, such as `setOf<String>()` in an architecture test
