@@ -16,7 +16,7 @@ the changes a repo that already uses the plugin must make. GitHub releases carry
 5. Commit the upgrade on its own and report: the old and new versions, what each step changed, and anything you
    could not do.
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-12)
 
 detekt 2.0.0-alpha.8 replaces 1.23.8. detekt's maintainers recommend 2.0 although it is still an alpha: it
 supports current Kotlin (1.23.8 was built against Kotlin 2.0) and runs while Gradle runs on JDK 25.
