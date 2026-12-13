@@ -12,6 +12,10 @@ import org.gradle.process.JavaForkOptions
 /**
  * Adjustments for projects that apply the Quarkus Gradle plugin, so the guardrails work there without
  * per-repo workarounds.
+ *
+ * Quarkus is reached by task name and by reflection, not through its classes: Gradle loads a plugin declared in
+ * a subproject's `plugins {}` block in a class loader this plugin cannot see, so a compile-time dependency on
+ * Quarkus would fail with NoClassDefFoundError in exactly those builds.
  */
 internal object QuarkusSupport {
     private const val ARCH_TEST = "archTest"
@@ -21,15 +25,17 @@ internal object QuarkusSupport {
     /** Quarkus test tasks that run the packaged app; each depends on quarkusBuild. */
     private val PACKAGED_APP_TESTS = listOf("testNative", "quarkusIntTest")
 
-    /** Configures tasks lazily, so tasks Quarkus registers but the build never runs (testNative) stay unrealized. */
+    /**
+     * Configures tasks lazily, so tasks Quarkus registers but the build never runs (testNative) stay unrealized.
+     * The test-task defaults are registered when Quarkus is applied, before the build script runs, so a heap the
+     * build sets still wins.
+     */
     fun configure(project: Project) {
         forkQuarkusOnToolchain(project)
         keepPackagedAppTestsOutOfCoverage(project)
-        project.afterEvaluate {
-            project.tasks.withType(Test::class.java).configureEach {
-                if (maxHeapSize == null) maxHeapSize = TEST_HEAP
-                if (name == ARCH_TEST) systemProperties.remove(LOG_MANAGER_PROPERTY)
-            }
+        project.tasks.withType(Test::class.java).configureEach {
+            maxHeapSize = TEST_HEAP
+            if (name == ARCH_TEST) systemProperties.remove(LOG_MANAGER_PROPERTY)
         }
     }
 
@@ -67,7 +73,13 @@ internal object QuarkusSupport {
         listOf("buildForkOptions", "codeGenForkOptions").forEach { name ->
             runCatching { quarkus.javaClass.getMethod(name, Action::class.java) }
                 .onSuccess { method -> method.invoke(quarkus, onToolchain) }
-                .onFailure { project.logger.info("agent-guardrails: this Quarkus version has no $name") }
+                .onFailure {
+                    project.logger.warn(
+                        "agent-guardrails: this Quarkus version has no `quarkus { $name }`, so its build workers run " +
+                            "on Gradle's JDK. If quarkusBuild fails with UnsupportedClassVersionError, set " +
+                            "`quarkus { $name { executable(<the toolchain's java>) } }` in the build script.",
+                    )
+                }
         }
     }
 

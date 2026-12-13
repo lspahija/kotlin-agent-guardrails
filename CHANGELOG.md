@@ -16,7 +16,27 @@ the changes a repo that already uses the plugin must make. GitHub releases carry
 5. Commit the upgrade on its own and report: the old and new versions, what each step changed, and anything you
    could not do.
 
-## 0.3.1 (2026-12-12)
+## 0.4.0 (unreleased)
+
+A cleanup release: fewer workarounds, the same guardrails.
+
+- Removed the deprecated `agentCheck` and `agentFix` aliases from 0.2.0. Use `check` and `guardrailsFormat`.
+- `koverVerify` is always part of `check`. A `minLineCoverage` of 0 turns its rule off instead of leaving the task
+  out of the build. The floor is now read lazily, without `afterEvaluate`.
+- detekt resolves types against `main`'s classpath first, then `test`'s, then the other source sets'. Before, the
+  source sets came in alphabetical order, so `archTest`'s dependencies (Konsist brings a Kotlin compiler) came
+  ahead of production code's.
+- Quarkus test tasks get their 2 GB heap without `afterEvaluate`; a heap the build script sets still wins. If a
+  Quarkus version lacks `buildForkOptions` or `codeGenForkOptions`, the plugin warns with the fix instead of
+  logging at info level.
+- `extractAgentGuardrails` is up to date until the plugin changes, instead of running on every build.
+
+**Upgrade steps**
+
+1. Replace any remaining `agentCheck` with `check` and `agentFix` with `guardrailsFormat` (see 0.2.0).
+2. Run `./gradlew check`.
+
+## 0.3.1 (not published; its changes ship in 0.4.0)
 
 0.3.0 silently stopped running about 50 default rules. detekt 2 runs a task without a classpath in "light" mode,
 which skips every rule that needs type information (the Analysis API) without a warning: `LongParameterList`,

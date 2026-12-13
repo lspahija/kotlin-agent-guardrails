@@ -9,10 +9,8 @@ import dev.detekt.gradle.extensions.DetektExtension
 import dev.detekt.gradle.plugin.DetektPlugin
 import dev.detekt.gradle.plugin.getSupportedKotlinVersion
 import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
-import org.gradle.api.Action
 import org.gradle.api.Plugin
 import org.gradle.api.Project
-import org.gradle.api.Task
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.SourceDirectorySet
 import org.gradle.api.plugins.jvm.JvmTestSuite
@@ -31,7 +29,7 @@ import org.gradle.testing.base.TestingExtension
  * - an `archTest` suite with Konsist on the classpath for architecture tests
  * - Kover line-coverage verification
  * - every guardrail wired into Gradle's standard `check`, plus `guardrailsFormat` (auto-fix formatting),
- *   `agentsMdCheck` and `agentGuardrailsInit`. `agentCheck` and `agentFix` remain as deprecated aliases.
+ *   `agentsMdCheck` and `agentGuardrailsInit`
  */
 class AgentGuardrailsPlugin : Plugin<Project> {
     override fun apply(project: Project) {
@@ -69,7 +67,6 @@ class AgentGuardrailsPlugin : Plugin<Project> {
 
         project.pluginManager.apply(LifecycleBasePlugin::class.java)
         if (isRoot) project.tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { dependsOn("agentsMdCheck") }
-        registerDeprecatedAlias(project, "agentCheck", LifecycleBasePlugin.CHECK_TASK_NAME)
 
         project.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
             configureKotlinProject(project, extension)
@@ -128,8 +125,10 @@ class AgentGuardrailsPlugin : Plugin<Project> {
             baseline.set(project.layout.projectDirectory.file("config/detekt/baseline.xml"))
         }
 
+        // ktlint's own CLI formats in a loop until nothing changes, because one fix (wrapping a long line, say)
+        // can enable another. detekt's ktlint rules run once per task, so the format task runs twice.
         project.tasks.register("${FORMAT}FirstPass", Detekt::class.java) {
-            description = "First $FORMAT pass: some ktlint fixes (wrapping) only become possible after others."
+            description = "First $FORMAT pass: some ktlint fixes only become possible after others."
             configureAutoCorrect(project, configFiles, sources)
         }
         project.tasks.register(FORMAT, Detekt::class.java) {
@@ -138,7 +137,6 @@ class AgentGuardrailsPlugin : Plugin<Project> {
             dependsOn("${FORMAT}FirstPass")
             configureAutoCorrect(project, configFiles, sources)
         }
-        registerDeprecatedAlias(project, "agentFix", FORMAT)
 
         val analysisClasspath = analysisClasspath(project)
         project.tasks.named("detekt", Detekt::class.java) { libraries.setFrom(analysisClasspath) }
@@ -149,16 +147,6 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         project.tasks.named("test") { mustRunAfter("detekt") }
         project.tasks.withType(Detekt::class.java).configureEach {
             mustRunAfter(project.tasks.withType(DetektCreateBaselineTask::class.java))
-        }
-    }
-
-    /** Old task names keep working for a while, with a warning that names the replacement. */
-    private fun registerDeprecatedAlias(project: Project, oldName: String, newName: String) {
-        project.tasks.register(oldName) {
-            group = GROUP
-            description = "Deprecated: run $newName instead."
-            dependsOn(newName)
-            doLast(WarnDeprecatedTask(oldName, newName))
         }
     }
 
@@ -176,12 +164,16 @@ class AgentGuardrailsPlugin : Plugin<Project> {
      * The compiled classes and compile classpath of every source set. detekt 2 runs a task without a classpath in
      * light mode, which silently skips every rule that needs the Analysis API (LongParameterList, UnusedImport,
      * UnusedParameter, ...). With it, `detekt` and `detektBaseline` run every rule, across all source sets.
+     *
+     * One task analyses every source set, so a module keeps one baseline and one report. Their classpaths are
+     * merged with main first, then test, then the rest, so where two source sets hold different versions of a
+     * library (Konsist brings its own Kotlin compiler into archTest), production code resolves against its own.
      */
     private fun analysisClasspath(project: Project): FileCollection = project.files(
         project.provider {
-            project.extensions.getByType(SourceSetContainer::class.java).flatMap { sourceSet ->
-                listOf(sourceSet.output.classesDirs, sourceSet.compileClasspath)
-            }
+            project.extensions.getByType(SourceSetContainer::class.java)
+                .sortedBy { sourceSet -> SOURCE_SET_ORDER.indexOf(sourceSet.name).takeIf { it >= 0 } ?: Int.MAX_VALUE }
+                .flatMap { sourceSet -> listOf(sourceSet.output.classesDirs, sourceSet.compileClasspath) }
         },
     )
 
@@ -260,22 +252,16 @@ class AgentGuardrailsPlugin : Plugin<Project> {
                     excludedSourceSets.add(ARCH_TEST)
                 }
             }
-        }
-        project.afterEvaluate {
-            val minimum = extension.minLineCoverage.get()
-            if (minimum > 0) {
-                project.extensions.configure(KoverProjectExtension::class.java) {
-                    reports {
-                        verify {
-                            rule {
-                                minBound(minimum)
-                            }
-                        }
+            reports {
+                verify {
+                    rule {
+                        disabled.set(extension.minLineCoverage.map { it <= 0 })
+                        minBound(extension.minLineCoverage)
                     }
                 }
-                project.tasks.named("check") { dependsOn("koverVerify") }
             }
         }
+        project.tasks.named("check") { dependsOn("koverVerify") }
     }
 
     private fun configureTestOutput(project: Project) {
@@ -295,18 +281,9 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         const val FORMAT = "guardrailsFormat"
         const val PLUGIN_ID = "io.github.lspahija.agent-guardrails"
         const val KOTLIN_GROUP = "org.jetbrains.kotlin"
+        val SOURCE_SET_ORDER = listOf("main", "test")
         const val DEFAULT_MIN_LINE_COVERAGE = 60
         const val DEFAULT_MAX_AGENTS_MD_LINES = 150
         const val DEFAULT_BASE_PACKAGE = "com.example"
-    }
-}
-
-/** Holds only strings, so the deprecated aliases work with the configuration cache. */
-internal class WarnDeprecatedTask(private val oldName: String, private val newName: String) : Action<Task> {
-    override fun execute(task: Task) {
-        task.logger.warn(
-            "agent-guardrails: `$oldName` is deprecated and will be removed in a later release. " +
-                "Run `./gradlew $newName` instead, and update AGENTS.md, git hooks and CI that name `$oldName`.",
-        )
     }
 }

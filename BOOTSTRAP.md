@@ -240,7 +240,7 @@ For an existing repo, merge instead of duplicating:
 
 Run `./gradlew check` and work through the failures in this order.
 
-1. **Formatting.** Run `./gradlew guardrailsFormat` (`agentFix` before 0.2.0), then review the diff. It runs two passes, because some fixes only
+1. **Formatting.** Run `./gradlew guardrailsFormat`, then review the diff. It runs two passes, because some fixes only
    become possible after others (0.1.4+; on 0.1.3 run it twice). On an existing repo this can touch many
    files; commit it on its own as "Apply ktlint formatting" so reviewers can skim it. If it touched most files,
    check that you carried the repo's line length and code style over (step 2). If it changed nothing, there is
