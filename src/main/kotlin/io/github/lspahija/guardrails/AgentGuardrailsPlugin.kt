@@ -97,7 +97,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
     private fun configureKotlinProject(project: Project, extension: AgentGuardrailsExtension) {
         val resources = project.tasks.register("extractAgentGuardrails", ExtractGuardrailsResources::class.java) {
             val dir = project.layout.buildDirectory.dir("agent-guardrails")
-            rulesJar.set(dir.map { it.file("detekt-rules.jar") })
+            rulesJar.set(ExtractGuardrailsResources.sharedRulesJar(project.gradle.gradleUserHomeDir))
             detektConfig.set(dir.map { it.file("detekt.yml") })
         }
         configureDetekt(project, resources)
@@ -109,7 +109,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
     private fun configureDetekt(project: Project, resources: TaskProvider<ExtractGuardrailsResources>) {
         project.pluginManager.apply(DetektPlugin::class.java)
         project.dependencies.add(DETEKT_PLUGINS, "dev.detekt:detekt-rules-ktlint-wrapper:${Versions.DETEKT}")
-        project.dependencies.add(DETEKT_PLUGINS, project.files(resources.flatMap { it.rulesJar }))
+        project.dependencies.add(DETEKT_PLUGINS, project.files(resources.flatMap { it.rulesJar }).builtBy(resources))
 
         project.configurations.matching { it.name == "detekt" }.configureEach {
             resolutionStrategy.eachDependency {
@@ -140,6 +140,12 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         }
         registerDeprecatedAlias(project, "agentFix", FORMAT)
 
+        val analysisClasspath = analysisClasspath(project)
+        project.tasks.named("detekt", Detekt::class.java) { libraries.setFrom(analysisClasspath) }
+        project.tasks.named("detektBaseline", DetektCreateBaselineTask::class.java) {
+            classpath.setFrom(analysisClasspath)
+        }
+
         project.tasks.named("test") { mustRunAfter("detekt") }
         project.tasks.withType(Detekt::class.java).configureEach {
             mustRunAfter(project.tasks.withType(DetektCreateBaselineTask::class.java))
@@ -165,6 +171,19 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         detektClasspath.setFrom(project.configurations.getByName("detekt"))
         pluginClasspath.setFrom(project.configurations.getByName(DETEKT_PLUGINS))
     }
+
+    /**
+     * The compiled classes and compile classpath of every source set. detekt 2 runs a task without a classpath in
+     * light mode, which silently skips every rule that needs the Analysis API (LongParameterList, UnusedImport,
+     * UnusedParameter, ...). With it, `detekt` and `detektBaseline` run every rule, across all source sets.
+     */
+    private fun analysisClasspath(project: Project): FileCollection = project.files(
+        project.provider {
+            project.extensions.getByType(SourceSetContainer::class.java).flatMap { sourceSet ->
+                listOf(sourceSet.output.classesDirs, sourceSet.compileClasspath)
+            }
+        },
+    )
 
     /**
      * Every source set's Kotlin and Java directories, so source sets other plugins add (Quarkus's

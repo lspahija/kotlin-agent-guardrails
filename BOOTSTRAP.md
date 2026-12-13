@@ -174,8 +174,12 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
   loosened rules, so keep the repo's own:
   - `max_line_length` in `.editorconfig`: set `style: MaxLineLength: maxLineLength:` to the same value in
     `config/detekt/detekt.yml`. Tightening it rewraps most files; leave that to the human.
-  - `ktlint_code_style` in `.editorconfig`: set `ktlint: code_style:` to the same value (`ktlint_official`,
-    `intellij_idea` or `android_studio`).
+  - `ktlint_code_style` in `.editorconfig` (ktlint's default since 1.0 is `ktlint_official`): set
+    `ktlint: code_style:` to the same value. detekt's ktlint rules do not read it from `.editorconfig`, and
+    without it they reformat to `intellij_idea`. For `ktlint_official`, also set the rules whose detekt defaults
+    override the style: `ClassSignature: forceMultilineWhenParameterCountGreaterOrEqualThan: '1'` (a string) and
+    `FunctionSignature: forceMultilineWhenParameterCountGreaterOrEqualThan: 2` plus
+    `functionBodyExpressionWrapping: 'multiline'`.
   - Trailing commas: detekt's ktlint adds them to multi-line lists by default. If the repo's code has none, turn
     off `ktlint: TrailingCommaOnCallSite` and `TrailingCommaOnDeclarationSite`.
   - `ktlint_standard_<rule> = disabled` lines: detekt's ktlint ignores them. Switch the same rule off under
@@ -184,6 +188,10 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
   detekt bundles its own ktlint, which can still differ from the repo's version in a few places (indentation
   of supertype call arguments, say). List anything you could not carry over. Update docs that name the removed
   tasks (`ktlintCheck`, `ktlintFormat` in README or CONTRIBUTING) to `detekt` and `guardrailsFormat`.
+- **Gradle daemon memory:** detekt runs inside the Gradle daemon with the Kotlin Analysis API, which needs more
+  Metaspace than Gradle's default 384 MB. Make sure `gradle.properties` has `org.gradle.jvmargs` with
+  `-XX:MaxMetaspaceSize=1g` or more (add `org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8`
+  if the line is missing; keep the repo's other flags).
 - **Internal mirrors:** the plugin declares no repositories. In 2b the plugin build itself also needs the mirror:
   use [`init-scripts/enterprise-mirror.init.gradle.kts`](init-scripts/enterprise-mirror.init.gradle.kts).
 

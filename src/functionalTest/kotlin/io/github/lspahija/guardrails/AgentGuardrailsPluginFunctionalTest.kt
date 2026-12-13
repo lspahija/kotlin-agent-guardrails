@@ -511,6 +511,29 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
+    fun `detekt runs the rules that need type resolution`() {
+        write(
+            "src/main/kotlin/com/acme/Quote.kt",
+            """
+            package com.acme
+
+            import java.util.UUID
+
+            fun quote(base: Int, tax: Int, discount: Int, shipping: Int, handling: Int, insurance: Int): Int =
+                base + tax + discount + shipping + handling + insurance
+            """,
+        )
+
+        val output = runAndFail("detekt").output
+        listOf("LongParameterList", "UnusedImport").forEach { rule ->
+            assertTrue(
+                output.contains("[$rule]"),
+                "detekt must run $rule, which needs the Analysis API:\n${output.relevantTail(OUTPUT_TAIL)}",
+            )
+        }
+    }
+
+    @Test
     fun `detekt reports a long line once`() {
         write(
             "src/main/kotlin/com/acme/Notice.kt",
