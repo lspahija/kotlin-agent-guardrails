@@ -665,6 +665,29 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
+    fun `guardrailsFormat fixes formatting without printing detekt's other findings`() {
+        write(
+            "src/main/kotlin/com/acme/Pricing.kt",
+            """
+            package com.acme
+
+            class Pricing {
+                fun discounted(price: Int): Int = price*90/100
+            }
+            """,
+        )
+        val output = run("guardrailsFormat").output
+        assertTrue(
+            File(projectDir, "src/main/kotlin/com/acme/Pricing.kt").readText().contains("price * 90 / 100"),
+            "guardrailsFormat did not fix the operator spacing:\n${output.relevantTail(OUTPUT_TAIL)}",
+        )
+        assertTrue(
+            !output.contains("MagicNumber"),
+            "guardrailsFormat must print formatting findings only, not detekt's other rules:\n${output.relevantTail(OUTPUT_TAIL)}",
+        )
+    }
+
+    @Test
     fun `a coverage floor of 0 turns coverage verification off`() {
         writeGreeter()
         File(projectDir, "build.gradle.kts").appendText("\nagentGuardrails {\n    minLineCoverage.set(0)\n}\n")
