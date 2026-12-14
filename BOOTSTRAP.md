@@ -192,6 +192,10 @@ Every CI checkout must now fetch submodules. For GitHub Actions add `with: submo
   Metaspace than Gradle's default 384 MB. Make sure `gradle.properties` has `org.gradle.jvmargs` with
   `-XX:MaxMetaspaceSize=1g` or more (add `org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8`
   if the line is missing; keep the repo's other flags).
+- **"N compiler errors found during analysis":** detekt prints this in modules that use Kotlin compiler
+  plugins (all-open, no-arg, JPA, Spring, kotlinx.serialization), because its analysis does not apply them. It
+  does not fail the build. Leave production code alone and mention it in your report; README.md's "Known
+  detekt 2 limitations" explains it.
 - **Internal mirrors:** the plugin declares no repositories. In 2b the plugin build itself also needs the mirror:
   use [`init-scripts/enterprise-mirror.init.gradle.kts`](init-scripts/enterprise-mirror.init.gradle.kts).
 

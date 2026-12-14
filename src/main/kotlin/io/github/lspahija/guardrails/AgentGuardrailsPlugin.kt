@@ -126,14 +126,15 @@ class AgentGuardrailsPlugin : Plugin<Project> {
         }
 
         // ktlint's own CLI formats in a loop until nothing changes, because one fix (wrapping a long line, say)
-        // can enable another. detekt's ktlint rules run once per task, so the format task runs twice.
+        // can enable another. detekt's ktlint rules run once per task, so the format task runs twice. Both passes
+        // turn off detekt's own rule sets, whose findings it cannot fix and would print as noise.
         project.tasks.register("${FORMAT}FirstPass", Detekt::class.java) {
             description = "First $FORMAT pass: some ktlint fixes only become possible after others."
             configureAutoCorrect(project, configFiles, sources)
         }
         project.tasks.register(FORMAT, Detekt::class.java) {
             group = GROUP
-            description = "Auto-corrects formatting findings with detekt/ktlint. Run check afterwards."
+            description = "Auto-corrects formatting findings with detekt's ktlint rules. Run check afterwards."
             dependsOn("${FORMAT}FirstPass")
             configureAutoCorrect(project, configFiles, sources)
         }
@@ -153,6 +154,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
     private fun Detekt.configureAutoCorrect(project: Project, configFiles: FileCollection, sources: FileCollection) {
         autoCorrect.set(true)
         ignoreFailures.set(true)
+        disableDefaultRuleSets.set(true)
         buildUponDefaultConfig.set(true)
         config.setFrom(configFiles)
         setSource(sources)

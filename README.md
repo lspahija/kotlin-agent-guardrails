@@ -67,7 +67,7 @@ In each Kotlin module's `build.gradle.kts`:
 ```kotlin
 plugins {
     kotlin("jvm") version "2.1.21"
-    id("io.github.lspahija.agent-guardrails") version "0.4.0"
+    id("io.github.lspahija.agent-guardrails") version "0.4.1"
 }
 
 group = "com.acme.shop"
@@ -173,6 +173,19 @@ Framework notes:
   `@QuarkusTest` suites with Kover's agent outgrow Gradle's 512 MB default. `check` runs the JVM tests
   only; it does not package the app for `testNative` or `quarkusIntTest`. The plugin adds no configuration cache
   problems to a Quarkus app; Quarkus 3.20 itself cannot run its tests under the cache, newer versions can.
+
+### Known detekt 2 limitations
+
+- **Kotlin compiler plugins:** detekt's analysis does not apply them
+  ([detekt#7531](https://github.com/detekt/detekt/issues/7531)). In modules that use all-open, no-arg, JPA,
+  Spring or kotlinx.serialization (Quarkus apps often use all-open), detekt prints "There were N compiler errors
+  found during analysis. This affects accuracy of reporting." Rules that need type information can miss
+  findings in that code; the build still passes or fails on what detekt does find. Do not change production
+  code (adding `open`, say) to silence it.
+- **Reused Gradle daemons:** where one module depends on another, a second run in the same daemon can report a
+  class just added to the dependency as unresolved ([detekt#9793](https://github.com/detekt/detekt/issues/9793)).
+  If `detekt` reports something `compileKotlin` accepts, run `./gradlew --stop` and try again; the issue reports
+  that the configuration cache avoids it.
 
 ## Upgrade a repo
 
