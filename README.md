@@ -179,9 +179,11 @@ Framework notes:
 - **Kotlin compiler plugins:** detekt's analysis does not apply them
   ([detekt#7531](https://github.com/detekt/detekt/issues/7531)). In modules that use all-open, no-arg, JPA,
   Spring or kotlinx.serialization (Quarkus apps often use all-open), detekt prints "There were N compiler errors
-  found during analysis. This affects accuracy of reporting." Rules that need type information can miss
-  findings in that code; the build still passes or fails on what detekt does find. Do not change production
-  code (adding `open`, say) to silence it.
+  found during analysis. This affects accuracy of reporting." With all-open, the errors only say that a class
+  extends or overrides something final: subclasses of entities, and test fakes that subclass a bean. detekt
+  still resolves those classes, and CI proves its type-aware rules still report findings in them. Plugins that
+  generate code (kotlinx.serialization's `serializer()`) leave calls to that code unresolved, so rules can miss
+  findings there. The build is not affected. Do not change code (adding `open`, say) to silence it.
 - **Reused Gradle daemons:** where one module depends on another, a second run in the same daemon can report a
   class just added to the dependency as unresolved ([detekt#9793](https://github.com/detekt/detekt/issues/9793)).
   If `detekt` reports something `compileKotlin` accepts, run `./gradlew --stop` and try again; the issue reports
