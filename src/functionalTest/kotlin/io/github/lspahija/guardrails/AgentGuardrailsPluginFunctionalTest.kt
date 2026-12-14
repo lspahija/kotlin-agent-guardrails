@@ -594,8 +594,12 @@ class AgentGuardrailsPluginFunctionalTest {
             reused.output.contains("Configuration cache entry reused"),
             "a second check must reuse the configuration cache:\n${reused.output.relevantTail(OUTPUT_TAIL)}",
         )
+        assertEquals(
+            TaskOutcome.UP_TO_DATE,
+            reused.task(":extractAgentGuardrails")?.outcome,
+            "the bundled resources only need extracting again after a plugin upgrade",
+        )
         run("guardrailsFormat", "detektBaseline", CONFIGURATION_CACHE)
-        run("agentCheck", "agentFix", CONFIGURATION_CACHE)
     }
 
     @Test
@@ -661,18 +665,13 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
-    fun `the 0_1 task names still work and name their replacements`() {
+    fun `a coverage floor of 0 turns coverage verification off`() {
         writeGreeter()
-        writeGreeterTest()
+        File(projectDir, "build.gradle.kts").appendText("\nagentGuardrails {\n    minLineCoverage.set(0)\n}\n")
         run("agentGuardrailsInit")
 
-        val result = run("agentCheck", "agentFix")
-        listOf(":check" to ":agentCheck", ":guardrailsFormat" to ":agentFix").forEach { (task, alias) ->
-            assertEquals(TaskOutcome.SUCCESS, result.task(task)?.outcome, "$alias must run $task")
-        }
-        listOf("`agentCheck` is deprecated", "Run `./gradlew check`", "Run `./gradlew guardrailsFormat`").forEach {
-            assertTrue(it in result.output, "missing deprecation warning '$it':\n${result.output.relevantTail(OUTPUT_TAIL)}")
-        }
+        val result = run("check")
+        assertEquals(TaskOutcome.SUCCESS, result.task(":koverVerify")?.outcome, "koverVerify must pass with no tests")
     }
 
     @Test

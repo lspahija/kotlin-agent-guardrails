@@ -35,3 +35,6 @@ Instructions for coding agents (Codex, Claude Code, Cursor, ...) working on the 
 - Default rules must hold in almost any Kotlin repo. Repo-specific rules belong in the consuming repo.
 - The plugin must never declare repositories; consumers control resolution (enterprise mirrors).
 - Never ship a check you have not seen fail on a real mistake.
+- Before a release, run the release candidate on a real consumer repo, built from source, and compare its
+  baseline entry counts per rule with the previous release. A rule that drops to zero is a bug until proven
+  otherwise; 0.3.0 shipped with about 50 rules silently skipped.
