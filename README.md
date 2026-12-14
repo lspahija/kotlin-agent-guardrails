@@ -67,7 +67,7 @@ In each Kotlin module's `build.gradle.kts`:
 ```kotlin
 plugins {
     kotlin("jvm") version "2.1.21"
-    id("io.github.lspahija.agent-guardrails") version "0.4.1"
+    id("io.github.lspahija.agent-guardrails") version "0.5.0"
 }
 
 group = "com.acme.shop"
@@ -151,9 +151,13 @@ Gradle 8.14.3 with Kotlin 2.1.21, JDK 17 and Quarkus 3.20 LTS, and Gradle 9.9.3 
 Quarkus 4.0. CI also runs the guardrails while Gradle itself runs on JDK 25, and a project building for JDK 25
 with a toolchain while Gradle runs on 21.
 
-Built on detekt 2.0.0-alpha.8, Konsist 0.18.1 and Kover 0.9.11. detekt's maintainers
+Built on detekt 2.0.0-alpha.7, Konsist 0.18.1 and Kover 0.9.11. detekt's maintainers
 [recommend 2.0](https://github.com/detekt/detekt) although it is still an alpha; it supports current Kotlin and
-JDK 25, which 1.23 does not. Plugin releases before 0.3.0 use detekt 1.23.8.
+JDK 25, which 1.23 does not. The plugin stays on alpha.7, which analyses code with its own copy of the Kotlin
+2.4 Analysis API: alpha.8 needs JetBrains' Analysis API 2.5.0 artifacts
+(`kotlin-analysis-api-implementation`, `kotlin-analysis-api-intellij-implementation-components`), which some
+enterprise repository proxies quarantine. CI checks Kotlin 2.5 projects too. Plugin releases 0.3.0 to 0.4.1 use
+alpha.8, and releases before 0.3.0 use detekt 1.23.8.
 
 detekt runs inside the Gradle daemon with the Kotlin Analysis API, so give the daemon at least 1 GB of
 Metaspace: `org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g` in `gradle.properties`. Gradle's default of
