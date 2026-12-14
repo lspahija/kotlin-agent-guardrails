@@ -16,7 +16,7 @@ the changes a repo that already uses the plugin must make. GitHub releases carry
 5. Commit the upgrade on its own and report: the old and new versions, what each step changed, and anything you
    could not do.
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-14)
 
 A cleanup release: fewer workarounds, the same guardrails.
 
