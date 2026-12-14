@@ -2,7 +2,7 @@ plugins {
     kotlin("jvm")
 }
 
-val detektVersion = "2.0.0-alpha.8"
+val detektVersion = "2.0.0-alpha.7"
 
 // detekt loads these rule classes inside the Gradle JVM, so compile them for a JDK no newer than the one Gradle
 // runs on. If the repo builds for a newer JDK than that, give this module kotlin { jvmToolchain(<Gradle's JDK>) }.
