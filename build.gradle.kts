@@ -33,6 +33,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kover-gradle-plugin:$koverVersion")
     bundledRules(project(":detekt-rules"))
     kotlinPluginForFunctionalTests("org.jetbrains.kotlin:kotlin-gradle-plugin:$testKotlinVersion")
+    kotlinPluginForFunctionalTests("org.jetbrains.kotlin:kotlin-allopen:$testKotlinVersion")
 }
 
 val generateVersions by tasks.registering {
