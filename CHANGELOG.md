@@ -16,6 +16,32 @@ the changes a repo that already uses the plugin must make. GitHub releases carry
 5. Commit the upgrade on its own and report: the old and new versions, what each step changed, and anything you
    could not do.
 
+## 0.5.0 (2026-12-14)
+
+detekt 2.0.0-alpha.7 replaces 2.0.0-alpha.8. alpha.8 depends on JetBrains' Kotlin Analysis API 2.5.0 artifacts
+(`kotlin-analysis-api-implementation`, `kotlin-analysis-api-intellij-implementation-components`), which some
+enterprise repository proxies quarantine, so the plugin could not resolve there. alpha.7 analyses code with its
+own copy of the Kotlin 2.4 Analysis API. Every guardrail and test passes unchanged, Kotlin 2.5 projects included.
+
+- detekt's bundled ktlint is older. With `ktlint_official`, a class whose constructor carries an annotation
+  (`class Service @Inject constructor(...)`) gets its whole body indented one more level, and a few long string
+  templates wrap differently.
+- `RedundantExplicitOperatorCall`, new in alpha.8, does not exist in alpha.7.
+
+**Upgrade steps.** Coming from 0.2.x or older, the 0.3.0 and 0.4.0 steps already cover this release (they say
+"the plugin's detekt", which is now alpha.7); skip these. Coming from 0.3.0, 0.4.0 or 0.4.1:
+
+1. A local rule module (`repo-rules`): set `dev.detekt:detekt-api` and `dev.detekt:detekt-test` to
+   `2.0.0-alpha.7`. Rules that only use the PSI compile unchanged. Rules that call `analyze` use alpha.7's
+   Analysis API packages, which alpha.8 had moved.
+2. Delete `RedundantExplicitOperatorCall` from `config/detekt/detekt.yml` if it is there. `./gradlew detekt`
+   names any other key alpha.7 does not know.
+3. Run `./gradlew guardrailsFormat`, review the diff and commit it on its own. Expect the changes above and
+   little else.
+4. Regenerate the baselines with `./gradlew detektBaseline` and compare the counts per rule (the command is in
+   0.3.0 step 7). Expect them to stay almost the same; report any rule that changes by more than a few.
+5. Run `./gradlew check`.
+
 ## 0.4.1 (2026-12-14)
 
 - `guardrailsFormat` turns off detekt's built-in rule sets: it runs ktlint and the plugin rule sets (`guardrails`
