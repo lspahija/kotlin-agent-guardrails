@@ -16,7 +16,7 @@ the changes a repo that already uses the plugin must make. GitHub releases carry
 5. Commit the upgrade on its own and report: the old and new versions, what each step changed, and anything you
    could not do.
 
-## 0.4.1 (unreleased)
+## 0.4.1 (2026-12-14)
 
 - `guardrailsFormat` turns off detekt's built-in rule sets: it runs ktlint and the plugin rule sets (`guardrails`
   and a repo's own). It no longer prints every finding of detekt's built-in rules, twice, as `e:` lines, and it
