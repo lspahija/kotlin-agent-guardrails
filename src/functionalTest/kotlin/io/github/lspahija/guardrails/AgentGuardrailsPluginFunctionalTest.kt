@@ -534,6 +534,53 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
+    fun `detekt still resolves types in a class that extends an all-open class`() {
+        write(
+            "build.gradle.kts",
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm")
+                id("org.jetbrains.kotlin.plugin.allopen")
+                id("io.github.lspahija.agent-guardrails")
+            }
+
+            group = "com.acme"
+
+            allOpen {
+                annotation("com.acme.Opened")
+            }
+            """,
+        )
+        write(
+            "src/main/kotlin/com/acme/Animal.kt",
+            """
+            package com.acme
+
+            annotation class Opened
+
+            @Opened
+            class Animal {
+                val name: String = "animal"
+            }
+
+            class Dog : Animal() {
+                fun nameLength(): Int? = name?.length
+            }
+            """,
+        )
+
+        val output = runAndFail("detekt").output
+        assertTrue(
+            output.contains("compiler errors found during analysis"),
+            "detekt no longer misreads all-open classes; update README's known limitations:\n${output.relevantTail(OUTPUT_TAIL)}",
+        )
+        assertTrue(
+            output.contains("[UnnecessarySafeCall]"),
+            "detekt must resolve members a class inherits from an all-open class:\n${output.relevantTail(OUTPUT_TAIL)}",
+        )
+    }
+
+    @Test
     fun `detekt reports a long line once`() {
         write(
             "src/main/kotlin/com/acme/Notice.kt",
