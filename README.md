@@ -38,6 +38,7 @@ grandfathered architecture violations), how to add repo-specific rules, and how 
 | Kover | Line-coverage floor (default 60%) |
 | `agentsMdCheck` | AGENTS.md must exist and stay under 150 lines: a map, not a manual |
 | `agentGuardrailsInit` | Writes AGENTS.md, git hooks, a CI workflow and a starter architecture test |
+| `agentGuardrailsInit --cleanup` | Opt-in: a weekly workflow where an agent removes unneeded code ([below](#weekly-cleanup)) |
 | Baseline ratchet | `./gradlew detektBaseline` records existing findings, so only new violations fail |
 
 ### The `guardrails` rules
@@ -100,6 +101,37 @@ Everything an agent needs is in the repo, so no agent-specific hooks are require
 - **Git hooks** run detekt on commit and `check` on push for every agent and human. `agentGuardrailsInit`
   enables them with `git config core.hooksPath .githooks`.
 - **CI** runs `check` on every push and pull request.
+
+## Weekly cleanup
+
+Checks stop bad patterns, but code can pass every check and still be twice as long as it needs to be. Agents add
+code readily and rarely take any away, so give one agent the opposite job:
+
+```sh
+./gradlew agentGuardrailsInit --cleanup
+```
+
+It adds a GitHub Actions workflow that runs every Monday, or when you start it by hand. An agent looks for dead
+code, duplicates and needless layers, and the workflow opens one small pull request for you to review. While that
+pull request is open, no new cleanup starts.
+
+| File | What it does |
+| --- | --- |
+| `.github/agent-cleanup/prompt.md` | Tells the agent what to look for. Edit it to fit your repo. |
+| `.github/agent-cleanup/check-diff.sh` | Rejects a cleanup that changes anything but source files, touches architecture tests or detekt rules, does not shrink production code, or changes more than 400 lines |
+| `.github/workflows/agent-cleanup.yml` | Runs the agent without write access to the repo, then runs `check-diff.sh` and `./gradlew check` on its patch in a fresh checkout, and only then opens the pull request |
+
+It needs two settings in the GitHub repo:
+
+- A repository secret: `OPENAI_API_KEY` to use Codex, or `ANTHROPIC_API_KEY` to use Claude Code. With both, it uses
+  Codex. Each run is billed to that key.
+- "Allow GitHub Actions to create and approve pull requests", under Settings > Actions > General.
+
+GitHub does not start other workflows for a pull request opened this way. If your branch protection requires one,
+close and reopen the pull request to start it.
+
+No API key in CI? Point any scheduled agent at `.github/agent-cleanup/prompt.md`; the prompt has it run the same
+checks.
 
 ## Repo-specific rules
 

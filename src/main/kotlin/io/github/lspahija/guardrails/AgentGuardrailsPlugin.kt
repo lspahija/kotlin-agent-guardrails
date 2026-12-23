@@ -62,6 +62,7 @@ class AgentGuardrailsPlugin : Plugin<Project> {
                 basePackage.set(extension.basePackage)
                 minLineCoverage.set(extension.minLineCoverage)
                 maxAgentsMdLines.set(extension.maxAgentsMdLines)
+                cleanup.convention(false)
             }
         }
 

@@ -214,6 +214,10 @@ delete those.
 The root `config/detekt/detekt.yml` applies to every module; a module can layer its own
 `config/detekt/detekt.yml` on top.
 
+`./gradlew agentGuardrailsInit --cleanup` (0.6.0+) also writes a weekly workflow where an agent removes dead and
+duplicate code and opens a small pull request. It needs an API key and a repository setting, and it costs money to
+run, so do not add it on your own: describe it in your report and point the human to README.md's "Weekly cleanup".
+
 For an existing repo, merge instead of duplicating:
 
 - **AGENTS.md existed:** it was kept. Add the plugin's Commands, "When you are corrected" and "Rules and what

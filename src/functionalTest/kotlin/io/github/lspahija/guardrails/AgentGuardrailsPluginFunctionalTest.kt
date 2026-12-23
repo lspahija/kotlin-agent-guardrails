@@ -190,6 +190,70 @@ class AgentGuardrailsPluginFunctionalTest {
     }
 
     @Test
+    fun `init writes the weekly cleanup only when asked`() {
+        run("agentGuardrailsInit")
+        assertTrue(!File(projectDir, CLEANUP_WORKFLOW).exists(), "the cleanup needs an API key, so it is opt-in")
+
+        run("agentGuardrailsInit", "--cleanup")
+
+        listOf(CLEANUP_WORKFLOW, ".github/agent-cleanup/prompt.md", CLEANUP_CHECK)
+            .forEach { path -> assertTrue(File(projectDir, path).isFile, "--cleanup did not create $path") }
+        val workflow = File(projectDir, CLEANUP_WORKFLOW).readText()
+        assertTrue(
+            workflow.contains("java-version: |\n            17\n") && !workflow.contains("{{java"),
+            "the cleanup workflow must install the JDKs the build needs:\n$workflow",
+        )
+    }
+
+    @Test
+    fun `the cleanup check accepts removed code and rejects everything else`() {
+        writeGreeter()
+        writeGreetingStore()
+        run("agentGuardrailsInit", "--cleanup")
+        write(
+            "repo-rules/src/main/resources/META-INF/services/dev.detekt.api.RuleSetProvider",
+            "com.acme.rules.Provider",
+        )
+        write("repo-rules/src/main/kotlin/com/acme/rules/Provider.kt", "package com.acme.rules\n\nclass Provider")
+        write(".gitignore", ".gradle/\nbuild/")
+        git("init", "--quiet")
+        git("add", "--all")
+        git("commit", "--quiet", "--message", "Start")
+
+        val store = "src/main/kotlin/com/acme/adapters/GreetingStore.kt"
+        val greeter = "src/main/kotlin/com/acme/domain/Greeter.kt"
+
+        val accepted = cleanupCheckAfter {
+            File(projectDir, store).delete()
+            write("agent-cleanup-summary.md", "Removed GreetingStore: nothing uses it.")
+        }
+        assertTrue(accepted.contains("Production code: 5 lines removed, 0 added."), accepted)
+
+        val rejected = mapOf(
+            "must remove more than it adds" to { File(projectDir, greeter).appendText("\nclass Extra\n") },
+            "config/detekt/detekt.yml is not a source file" to {
+                File(projectDir, store).delete()
+                write("config/detekt/detekt.yml", "style:\n  MagicNumber:\n    active: false")
+            },
+            "ArchitectureTest.kt is a guardrail" to {
+                File(projectDir, store).delete()
+                File(projectDir, "src/archTest/kotlin/com/acme/ArchitectureTest.kt").delete()
+            },
+            "Provider.kt is a guardrail" to {
+                File(projectDir, "repo-rules/src/main/kotlin/com/acme/rules/Provider.kt").delete()
+            },
+            "changed lines (max 400)" to {
+                File(projectDir, store).delete()
+                write("src/test/kotlin/com/acme/ManyTest.kt", (1..400).joinToString("\n") { "// $it" })
+            },
+        )
+        rejected.forEach { (message, change) ->
+            val output = cleanupCheckAfter { change() }
+            assertTrue(output.contains(message) && !output.contains("Production code:"), "expected '$message':\n$output")
+        }
+    }
+
+    @Test
     fun `init never overwrites existing files`() {
         write("AGENTS.md", "# Our own rules")
         run("agentGuardrailsInit")
@@ -883,6 +947,24 @@ class AgentGuardrailsPluginFunctionalTest {
         file.writeText(content.trimIndent() + "\n")
     }
 
+    /** Runs the cleanup check on the working tree after [change], then restores the last commit. */
+    private fun cleanupCheckAfter(change: () -> Unit): String {
+        change()
+        return execute("sh", CLEANUP_CHECK).also {
+            git("reset", "--quiet", "--hard")
+            git("clean", "--quiet", "--force", "-d")
+        }
+    }
+
+    private fun git(vararg arguments: String) {
+        execute("git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *arguments)
+    }
+
+    private fun execute(vararg command: String): String {
+        val process = ProcessBuilder(*command).directory(projectDir).redirectErrorStream(true).start()
+        return process.inputStream.bufferedReader().readText().also { process.waitFor() }
+    }
+
     private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
         .withProjectDir(projectDir)
         .withPluginClasspath()
@@ -907,6 +989,8 @@ class AgentGuardrailsPluginFunctionalTest {
         val kotlinTargetsJdk25: Boolean = kotlinVersion.split(".").let { (major, minor) ->
             KotlinVersion(major.toInt(), minor.toInt()) >= KotlinVersion(2, 3)
         }
+        const val CLEANUP_WORKFLOW = ".github/workflows/agent-cleanup.yml"
+        const val CLEANUP_CHECK = ".github/agent-cleanup/check-diff.sh"
         const val JDK_25_ENV = "JAVA_HOME_25_X64"
         const val ALIGNED_KOTLIN = "1.9.25"
         const val LONG_LINE = 130

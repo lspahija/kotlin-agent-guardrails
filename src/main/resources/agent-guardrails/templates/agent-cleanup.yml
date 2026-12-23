@@ -1,0 +1,193 @@
+# Once a week, a coding agent removes dead and duplicate code and opens one small pull request for a human to review.
+# What it looks for: .github/agent-cleanup/prompt.md. What it may change: .github/agent-cleanup/check-diff.sh.
+#
+# Needs one repository secret, OPENAI_API_KEY (Codex) or ANTHROPIC_API_KEY (Claude Code), and "Allow GitHub Actions to
+# create and approve pull requests" under Settings > Actions > General.
+name: agent-cleanup
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: agent-cleanup
+
+permissions: {}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      agent: ${{ steps.plan.outputs.agent }}
+    steps:
+      - name: Pick the agent, or skip this week if the last cleanup is still open
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_OPENAI_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
+          HAS_ANTHROPIC_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --head agent-cleanup --state open --json url --jq '.[].url')
+          if [ -n "$open" ]; then
+            echo "::notice::Skipped: merge or close $open first."
+          elif [ "$HAS_OPENAI_KEY" = true ]; then
+            echo "agent=codex" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_ANTHROPIC_KEY" = true ]; then
+            echo "agent=claude" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Add the repository secret OPENAI_API_KEY (Codex) or ANTHROPIC_API_KEY (Claude Code)."
+            exit 1
+          fi
+
+  # The agent runs here, with no write access to the repo. Its only output is a patch.
+  clean:
+    needs: plan
+    if: needs.plan.outputs.agent != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      found: ${{ steps.patch.outputs.found }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+{{javaVersions}}
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          # Other workflows restore this cache, so nothing an agent wrote may end up in it.
+          cache-read-only: true
+
+      - name: Start from a green build
+        run: ./gradlew check --no-daemon{{javaInstallations}}
+
+      - name: Let the agent's sandbox run Gradle
+        if: needs.plan.outputs.agent == 'codex'
+        run: |
+          mkdir -p "$RUNNER_TEMP/codex-home"
+          cat > "$RUNNER_TEMP/codex-home/config.toml" <<'EOF'
+          [permissions.cleanup]
+          extends = ":workspace"
+
+          [permissions.cleanup.filesystem]
+          "~/.gradle" = "write"
+
+          [permissions.cleanup.network]
+          enabled = true
+          EOF
+      - name: Clean up with Codex
+        if: needs.plan.outputs.agent == 'codex'
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          codex-home: ${{ runner.temp }}/codex-home
+          permission-profile: cleanup
+          prompt-file: .github/agent-cleanup/prompt.md
+
+      - name: Clean up with Claude Code
+        if: needs.plan.outputs.agent == 'claude'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          prompt: Read .github/agent-cleanup/prompt.md and do what it says.
+          claude_args: >-
+            --permission-mode acceptEdits
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(./gradlew:*),Bash(sh .github/agent-cleanup/check-diff.sh),Bash(git rm:*),Bash(git log:*),Bash(git diff:*),Bash(git status:*)"
+
+      - name: Turn the agent's changes into a patch
+        id: patch
+        run: |
+          mkdir "$RUNNER_TEMP/cleanup"
+          if [ -f agent-cleanup-summary.md ]; then
+            mv agent-cleanup-summary.md "$RUNNER_TEMP/cleanup/summary.md"
+          else
+            echo "The agent left no summary." > "$RUNNER_TEMP/cleanup/summary.md"
+          fi
+          git add --all
+          git diff --cached --no-renames --binary "$GITHUB_SHA" > "$RUNNER_TEMP/cleanup/cleanup.patch"
+          if [ -s "$RUNNER_TEMP/cleanup/cleanup.patch" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Nothing worth removing this week."
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cleanup
+          path: ${{ runner.temp }}/cleanup
+
+  # A fresh checkout, so the agent cannot have changed the checks that judge its patch.
+  verify:
+    needs: clean
+    if: needs.clean.outputs.found == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      result: ${{ steps.diff.outputs.result }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: cleanup
+          path: ${{ runner.temp }}/cleanup
+      - name: Check what the patch changes
+        id: diff
+        run: |
+          result=$(sh .github/agent-cleanup/check-diff.sh "$RUNNER_TEMP/cleanup/cleanup.patch")
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+{{javaVersions}}
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - run: git apply --index "$RUNNER_TEMP/cleanup/cleanup.patch"
+      - run: ./gradlew check{{javaInstallations}}
+
+  # The only job that can write to the repo. It runs no code from the patch.
+  open-pr:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: cleanup
+          path: ${{ runner.temp }}/cleanup
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.verify.outputs.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BASE: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create agent-cleanup
+          git apply --index "$RUNNER_TEMP/cleanup/cleanup.patch"
+          git commit --quiet --message "Weekly cleanup" --message "$RESULT"
+          git push --force origin agent-cleanup
+          {
+            cat "$RUNNER_TEMP/cleanup/summary.md"
+            printf '\n---\n%s All guardrails pass with this change ([run](%s)).\n' "$RESULT" "$RUN_URL"
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base "$BASE" --head agent-cleanup --title "Weekly cleanup" --body-file "$RUNNER_TEMP/body.md"

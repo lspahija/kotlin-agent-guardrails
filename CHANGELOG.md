@@ -16,6 +16,17 @@ the changes a repo that already uses the plugin must make. GitHub releases carry
 5. Commit the upgrade on its own and report: the old and new versions, what each step changed, and anything you
    could not do.
 
+## 0.6.0 (unreleased)
+
+- `./gradlew agentGuardrailsInit --cleanup` adds a weekly GitHub Actions workflow where an agent (Codex or Claude
+  Code) removes dead and duplicate code and opens one small pull request. A script checks that the patch only
+  touches source files, leaves the guardrails alone, shrinks production code and stays under 400 changed lines, and
+  `./gradlew check` must pass on it. It is opt-in; without `--cleanup`, `agentGuardrailsInit` writes what it did
+  before.
+
+**Upgrade steps:** none. The cleanup needs an API key and a repository setting, so add it only if the human asks:
+see README.md's "Weekly cleanup".
+
 ## 0.5.0 (2026-12-14)
 
 detekt 2.0.0-alpha.7 replaces 2.0.0-alpha.8. alpha.8 depends on JetBrains' Kotlin Analysis API 2.5.0 artifacts

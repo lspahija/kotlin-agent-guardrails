@@ -9,6 +9,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.options.Option
 import org.gradle.process.ExecOperations
 import org.gradle.work.DisableCachingByDefault
 import java.io.File
@@ -45,6 +46,11 @@ abstract class AgentGuardrailsInit @Inject constructor(
     @get:Input
     abstract val maxAgentsMdLines: Property<Int>
 
+    /** Opt-in, because the cleanup agent needs an API key and opens pull requests. */
+    @get:Input
+    @get:Option(option = "cleanup", description = "Also writes a weekly workflow where an agent removes unneeded code.")
+    abstract val cleanup: Property<Boolean>
+
     @TaskAction
     fun bootstrap() {
         val root = targetDir.get().asFile
@@ -55,6 +61,7 @@ abstract class AgentGuardrailsInit @Inject constructor(
             "agent-guardrails.yml" to ".github/workflows/agent-guardrails.yml",
             "detekt-overrides.yml" to "config/detekt/detekt.yml",
         )
+        if (cleanup.get()) templates += CLEANUP_TEMPLATES
         templates.forEach { (template, relativePath) ->
             writeIfAbsent(root.resolve(relativePath), render(template, basePackage.get()))
         }
@@ -112,5 +119,13 @@ abstract class AgentGuardrailsInit @Inject constructor(
         } else {
             logger.warn("agent-guardrails: could not set core.hooksPath; run `git config core.hooksPath .githooks`.")
         }
+    }
+
+    private companion object {
+        val CLEANUP_TEMPLATES = mapOf(
+            "agent-cleanup.yml" to ".github/workflows/agent-cleanup.yml",
+            "agent-cleanup-prompt.md" to ".github/agent-cleanup/prompt.md",
+            "agent-cleanup-check-diff.sh" to ".github/agent-cleanup/check-diff.sh",
+        )
     }
 }
